@@ -1,8 +1,8 @@
 {
-  "time": "2026-11-29T19:12:46+00:00",
-  "trigger": "push",
+  "time": "2026-11-29T19:17:17+00:00",
+  "trigger": "workflow_dispatch",
   "force": false,
-  "manual_reason": "",
+  "manual_reason": "Manual monitoring check before submission",
   "retrain": false,
   "reasons": [],
   "decision": {
