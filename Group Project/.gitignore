@@ -1,8 +1,4 @@
 # Data and biometric material are never committed (licences + privacy)
-data/*
-!data/README.md
-!data/*.dvc
-!data/specs/
 *.jpg
 *.jpeg
 *.mp4
