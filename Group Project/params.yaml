@@ -1,0 +1,32 @@
+# Parameters of the Task 3 MLOps pipeline (dvc.yaml). Every value here is versioned with Git
+# and is a DVC dependency, so changing one re-runs exactly the stages that use it.
+
+data:
+  img_size: 64            # model input (pixels); images are stored as uint8 RGB
+  batch_split: [0.6, 0.2, 0.2]   # new batches: train / validation / audit, split BY SUBJECT
+
+model:
+  name: pad-cnn64
+  version: 1.0.0          # pad-model vMAJOR.MINOR.PATCH (Task 1 §3.4); retrain = MINOR + 1
+
+train:
+  seed: 42
+  epochs: 30
+  batch_size: 32
+  learning_rate: 0.001
+  early_stopping_patience: 6
+  target_bpcer: 0.05      # threshold chosen on VALIDATION data so that BPCER <= 5 % (DD5)
+  include_batches: []     # new-data batches promoted into training (managed by src/mlops/retrain.py)
+
+monitor:
+  psi_threshold: 0.2      # data drift (Task 1 §3.3): PSI > 0.2
+  psi_bins: 10
+  ks_alpha: 0.01
+  apcer_max: 0.10         # performance trigger (Task 1 §3.2): APCER or BPCER > 10 %
+  bpcer_max: 0.10
+  acer_margin: 0.03       # ... or ACER worse than the released model by > 3 points
+  new_data_ratio: 0.10    # time-based rule: retrain if new data >= 10 % of the training set
+  min_batch_images: 30    # data-quality gate: smaller batches are rejected
+
+gate:                          # champion-challenger gate (Task 1 section 3.2)
+  audit_bpcer_max: 0.10        # challenger must keep BPCER <= 10 % on the audit (new-condition) set

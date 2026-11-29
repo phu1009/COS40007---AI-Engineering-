@@ -1,0 +1,107 @@
+# Task 3 MLOps pipeline (Group 3 – Anti-Spoofing Login). Run all stages with `dvc repro`.
+#   preprocess -> train -> evaluate -> monitor
+# Data (data/raw, data/new) and large outputs (artifacts/data, artifacts/models/model.keras) are
+# cached by DVC and stored on the DVC remote (DagsHub); small JSON/HTML outputs are kept in Git.
+stages:
+  preprocess:
+    cmd: python -m src.mlops.preprocess
+    deps:
+      - data/raw
+      - data/new
+      - src/mlops/preprocess.py
+      - src/mlops/common.py
+      - src/mlops/synth.py
+    params:
+      - data
+      - train.include_batches
+      - monitor.min_batch_images
+    outs:
+      - artifacts/data/X_train.npy
+      - artifacts/data/y_train.npy
+      - artifacts/data/meta_train.csv
+      - artifacts/data/X_val.npy
+      - artifacts/data/y_val.npy
+      - artifacts/data/meta_val.csv
+      - artifacts/data/X_test.npy
+      - artifacts/data/y_test.npy
+      - artifacts/data/meta_test.csv
+      - artifacts/data/X_audit.npy
+      - artifacts/data/y_audit.npy
+      - artifacts/data/meta_audit.csv
+      - artifacts/data/X_new.npy
+      - artifacts/data/y_new.npy
+      - artifacts/data/meta_new.csv
+      - artifacts/preprocessing/preprocessing.json:
+          cache: false
+      - artifacts/preprocessing/reference_stats.json:
+          cache: false
+      - artifacts/preprocessing/data_validation.json:
+          cache: false
+
+  train:
+    cmd: python -m src.mlops.train
+    deps:
+      - artifacts/data/X_train.npy
+      - artifacts/data/y_train.npy
+      - artifacts/data/meta_train.csv
+      - artifacts/data/X_val.npy
+      - artifacts/data/y_val.npy
+      - artifacts/data/meta_val.csv
+      - src/mlops/train.py
+      - src/mlops/model.py
+    params:
+      - model
+      - train
+    outs:
+      - artifacts/models/model.keras
+      - artifacts/models/model_card.json:
+          cache: false
+    metrics:
+      - artifacts/metrics/training_history.json:
+          cache: false
+
+  evaluate:
+    cmd: python -m src.mlops.evaluate
+    deps:
+      - artifacts/models/model.keras
+      - artifacts/models/model_card.json
+      - artifacts/data/X_test.npy
+      - artifacts/data/y_test.npy
+      - artifacts/data/meta_test.csv
+      - artifacts/data/X_audit.npy
+      - artifacts/data/y_audit.npy
+      - artifacts/data/meta_audit.csv
+      - src/mlops/evaluate.py
+      - src/mlops/report.py
+    metrics:
+      - artifacts/metrics/evaluation_metrics.json:
+          cache: false
+    outs:
+      - monitoring/reports/performance_report.html:
+          cache: false
+
+  monitor:
+    cmd: python -m src.mlops.monitor
+    deps:
+      - artifacts/models/model.keras
+      - artifacts/models/model_card.json
+      - artifacts/data/X_new.npy
+      - artifacts/data/y_new.npy
+      - artifacts/data/meta_new.csv
+      - artifacts/data/X_train.npy
+      - artifacts/data/meta_train.csv
+      - artifacts/data/X_val.npy
+      - artifacts/preprocessing/preprocessing.json
+      - artifacts/preprocessing/data_validation.json
+      - artifacts/metrics/evaluation_metrics.json
+      - src/mlops/monitor.py
+    params:
+      - monitor
+    metrics:
+      - artifacts/metrics/monitoring_metrics.json:
+          cache: false
+    outs:
+      - monitoring/reports/drift_report.json:
+          cache: false
+      - monitoring/reports/decision.json:
+          cache: false
