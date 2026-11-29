@@ -14,9 +14,12 @@ if [ "$MODE" = "full" ]; then
 else
   python -m src.mlops.make_dataset --all
 fi
-status=$(dvc status --json data/raw.dvc data/new.dvc)
-if [ "$status" != "{}" ]; then
-  echo "::error::data does not match the versions in data/raw.dvc / data/new.dvc: $status"
+mkdir -p data/new
+# hash the data and put it in the local DVC cache; the pointer files must not change
+dvc commit --force data/raw.dvc data/new.dvc
+if ! git diff --quiet -- data/raw.dvc data/new.dvc; then
+  git --no-pager diff -- data/raw.dvc data/new.dvc
+  echo "::error::data does not match the versions recorded in data/raw.dvc / data/new.dvc"
   exit 1
 fi
 echo "Data version check passed: $(grep -h 'md5:' data/raw.dvc data/new.dvc | tr -s ' ' | tr '\n' ' ')"
