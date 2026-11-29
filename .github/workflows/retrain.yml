@@ -64,6 +64,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                # full history, needed to mirror the repository to DagsHub
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -141,6 +143,14 @@ jobs:
           git commit -F "$RUNNER_TEMP/commit_message.txt"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Mirror the repository to DagsHub (code and DVC data side by side)
+        if: steps.remote.outputs.mode == 'full' && github.event_name != 'pull_request'
+        env:
+          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+          DAGSHUB_REPO: ${{ vars.DAGSHUB_REPO || 'COS40007---AI-Engineering-' }}
+        run: git push --force "https://$DAGSHUB_USERNAME:$DAGSHUB_TOKEN@dagshub.com/$DAGSHUB_USERNAME/$DAGSHUB_REPO.git" "HEAD:refs/heads/main"
 
       - name: Notify – open a GitHub issue
         if: github.event_name != 'pull_request' && steps.record.outputs.notify == 'true'

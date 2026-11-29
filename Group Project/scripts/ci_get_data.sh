@@ -14,6 +14,10 @@ if [ "$MODE" = "full" ]; then
 else
   python -m src.mlops.make_dataset --all
 fi
+if [ ! -d data/raw ]; then
+  echo "::warning::data/raw missing after dvc pull - rebuilding the datasets from data/specs"
+  python -m src.mlops.make_dataset --all
+fi
 mkdir -p data/new
 # hash the data and put it in the local DVC cache; the pointer files must not change
 dvc commit --force data/raw.dvc data/new.dvc
