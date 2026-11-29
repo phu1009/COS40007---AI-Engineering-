@@ -2,6 +2,7 @@
 data/*
 !data/README.md
 !data/*.dvc
+!data/specs/
 *.jpg
 *.jpeg
 *.mp4
@@ -18,4 +19,4 @@ data/*
 .venv/
 __pycache__/
 mlruns/
-logs/
+/logs/

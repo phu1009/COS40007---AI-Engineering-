@@ -1,0 +1,5 @@
+[core]
+    autostage = true
+    remote = origin
+['remote "origin"']
+    url = https://dagshub.com/phu1009/COS40007---AI-Engineering-.dvc
