@@ -1,0 +1,109 @@
+{
+  "model_id": "pad-cnn64@1.0.0",
+  "threshold": 0.946246,
+  "data_version": "raw:c6dac1cb new:d7517139",
+  "test": {
+    "n": 360,
+    "n_live": 120,
+    "n_attack": 240,
+    "threshold": 0.9462,
+    "BPCER": 0.03333333333333333,
+    "APCER": {
+      "print": 0.0,
+      "replay": 0.0
+    },
+    "APCER_max": 0.0,
+    "ACER": 0.016666666666666666,
+    "confusion_matrix": {
+      "live_as_live": 116,
+      "live_as_attack": 4,
+      "attack_as_live": 0,
+      "attack_as_attack": 240
+    },
+    "accuracy": 0.9888888888888889,
+    "precision": 1.0,
+    "recall": 0.9666666666666667,
+    "f1": 0.983050847457627,
+    "roc_auc": 0.9999652778090806,
+    "by_lighting": {
+      "backlit": {
+        "n": 30,
+        "n_live": 10,
+        "n_attack": 20,
+        "threshold": 0.9462,
+        "BPCER": 0.4,
+        "APCER": {
+          "print": 0.0,
+          "replay": 0.0
+        },
+        "APCER_max": 0.0,
+        "ACER": 0.2,
+        "confusion_matrix": {
+          "live_as_live": 6,
+          "live_as_attack": 4,
+          "attack_as_live": 0,
+          "attack_as_attack": 20
+        },
+        "accuracy": 0.8666666666666667,
+        "precision": 1.0,
+        "recall": 0.6,
+        "f1": 0.7499999999999999,
+        "roc_auc": 1.0
+      },
+      "bright": {
+        "n": 34,
+        "n_live": 12,
+        "n_attack": 22,
+        "threshold": 0.9462,
+        "BPCER": 0.0,
+        "APCER": {
+          "print": 0.0,
+          "replay": 0.0
+        },
+        "APCER_max": 0.0,
+        "ACER": 0.0,
+        "confusion_matrix": {
+          "live_as_live": 12,
+          "live_as_attack": 0,
+          "attack_as_live": 0,
+          "attack_as_attack": 22
+        },
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "roc_auc": 1.0
+      },
+      "normal": {
+        "n": 296,
+        "n_live": 98,
+        "n_attack": 198,
+        "threshold": 0.9462,
+        "BPCER": 0.0,
+        "APCER": {
+          "print": 0.0,
+          "replay": 0.0
+        },
+        "APCER_max": 0.0,
+        "ACER": 0.0,
+        "confusion_matrix": {
+          "live_as_live": 98,
+          "live_as_attack": 0,
+          "attack_as_live": 0,
+          "attack_as_attack": 198
+        },
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "roc_auc": 1.0
+      }
+    }
+  },
+  "audit": null,
+  "cpu_latency": {
+    "median_ms": 6.86,
+    "p95_ms": 7.2,
+    "note": "measured on the CI runner CPU; Pi 3 latency is measured on the device (src/edge/bench.py)"
+  }
+}

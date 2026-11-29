@@ -198,8 +198,9 @@ The green LED blinks quickly while an attempt is running.
   live and attack recordings and report the results separately.
 - Not yet implemented (Sprint 3): session nonce from the backend, signed results, HTTPS between Pi and
   backend. The browser page is a local demo; do not expose port 8000 to the internet.
-- The blueprint targets a Raspberry Pi 5. On a Pi 3 the same code runs slower; report the Pi 3 numbers
-  from section 7 against the latency targets.
+- Group Task 1 planned a Raspberry Pi 5; the team could not afford one, so the target is now the Pi 3
+  (design decision DD9 in `docs/project-documentation.md`). The latency targets are unchanged: report the
+  Pi 3 numbers from section 7 against them, including any speed settings you use.
 
 ## Files
 

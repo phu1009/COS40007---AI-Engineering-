@@ -1,0 +1,12 @@
+# New-data batch 1: a short consented capture session in the same conditions as training
+# (30 new people, one live capture and one of each known attack per person).
+# Expected: no drift, model still within targets, too little data (< 10 %) to justify retraining.
+name: batch_01_office
+kind: batch
+seed: 1001
+subject_offset: 1000
+subjects: 30
+captures_per_class: 1
+lighting: {normal: 0.9, bright: 0.1}
+attacks: [print, replay]
+description: Pi-camera session in the office, same lighting and attacks as the training data.

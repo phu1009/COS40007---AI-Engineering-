@@ -1,0 +1,10 @@
+# Base dataset (stand-in for CelebA-Spoof): subject-disjoint train/val/test, test set frozen.
+name: base
+kind: base
+seed: 42
+subjects: 100
+captures_per_class: 6
+split: [0.6, 0.2, 0.2]
+lighting: {normal: 0.8, bright: 0.1, backlit: 0.1}
+attacks: [print, replay]
+description: Lab captures in normal office lighting; print and LCD replay attacks.

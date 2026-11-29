@@ -1,0 +1,12 @@
+﻿Issue ID,Issue Type,Summary,Parent,Description,Priority,Story Points,Labels,Labels,Labels
+300,Story,US8 Group Task 3 – automated retraining and monitoring pipeline,,"As an ML engineer I want the model to be monitored and retrained automatically when new data arrives, on a schedule or on demand, so that it stays reliable (Task 1 sections 3.2-3.3). Acceptance: push/schedule/manual triggers, DVC pipeline with remote, drift + performance monitoring, champion-challenger gate, report.",Highest,8,sprint-S4,owner-M1,group-task-3
+301,Subtask,T24 Initialise DVC in Group Project and configure the DagsHub remote,300,"dvc init --subdir, remote origin, track data/raw and data/new.",High,,sprint-S4,owner-M1,group-task-3
+302,Subtask,T25 Data generator for new batches + data-quality validation,300,"Lighting conditions, OLED replay attack, validation of every batch (labels, duplicates, leakage, frozen test hash).",High,,sprint-S4,owner-M1,group-task-3
+303,Subtask,T26 DVC pipeline preprocess -> train -> evaluate -> monitor,300,"dvc.yaml, params.yaml, dvc.lock; initial model pad-cnn64@1.0.0.",Highest,,sprint-S4,owner-M1,group-task-3
+304,Subtask,T27 Drift and performance monitoring + dashboard,300,"PSI + KS on image-quality features, live-score PSI, APCER/BPCER on new labelled data, HTML dashboard, logs, alerts.",High,,sprint-S4,owner-M1,group-task-3
+305,Subtask,T28 Champion-challenger retraining with automatic rollback,300,"Retraining rules from Task 1 3.2, gate on validation + audit set, model registry.",High,,sprint-S4,owner-M1,group-task-3
+306,Subtask,"T29 GitHub Actions workflow retrain.yml (push, PR, schedule, manual)",300,"DVC pull/push, commit back, notification issue, artefact upload.",Highest,,sprint-S4,owner-M1,group-task-3
+307,Subtask,T30 Demo runs: push new data batches and record the results,300,"batch_01_office (no retraining) and batch_02_lowlight_oled (retraining + promotion), manual run.",High,,sprint-S4,owner-M1,group-task-3
+308,Subtask,T31 Record DD9 (Raspberry Pi 3 instead of Pi 5) and update the documentation,300,"Budget does not allow a Pi 5; docs, README, blueprint updated.",Medium,,sprint-S4,owner-M1,group-task-3
+309,Subtask,T32 Group Task 3 report with screenshots,300,Report following the rubric headings; PDF submission.,High,,sprint-S4,owner-M1,group-task-3
+310,Subtask,T33 Review the Task 3 report and rehearse the live demo,300,Second check of the report; rehearse pushing a new batch during the presentation.,Medium,,sprint-S4,owner-M1,group-task-3

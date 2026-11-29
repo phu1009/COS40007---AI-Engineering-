@@ -1,0 +1,1 @@
+2026-11-29T13:11:59+00:00 | trained pad-cnn64@1.0.0 on 1080 images (360 val) in 61.5 s, threshold 0.9462, val APCER_max 0.00% BPCER 5.00%, batches=[]

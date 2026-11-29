@@ -1,0 +1,11 @@
+# Example batch for the LIVE DEMO in the presentation (not part of the committed data).
+# Copy it to data/specs/, build it, version it with DVC and push - see docs/mlops/README.md.
+name: batch_03_backlit
+kind: batch
+seed: 3003
+subject_offset: 3000
+subjects: 20
+captures_per_class: 2
+lighting: {backlit: 0.7, normal: 0.3}
+attacks: [print, replay]
+description: Pi-camera session next to a window (strong back light).
