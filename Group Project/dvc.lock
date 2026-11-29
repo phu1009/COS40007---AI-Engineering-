@@ -1,0 +1,298 @@
+schema: '2.0'
+stages:
+  preprocess:
+    cmd: python -m src.mlops.preprocess
+    deps:
+    - path: data/new
+      hash: md5
+      md5: d751713988987e9331980363e24189ce.dir
+      size: 0
+      nfiles: 0
+    - path: data/raw
+      hash: md5
+      md5: c6dac1cb059058434c4a136b97bdd812.dir
+      size: 22185022
+      nfiles: 3
+    - path: src/mlops/common.py
+      hash: md5
+      md5: a5992e68480b51609a286709932261bd
+      size: 9141
+    - path: src/mlops/preprocess.py
+      hash: md5
+      md5: 718a610cd248e28ac1dab912567a8bcd
+      size: 8124
+    - path: src/mlops/synth.py
+      hash: md5
+      md5: c7f828be12fa1695ca72a8c22248e678
+      size: 6259
+    params:
+      params.yaml:
+        data:
+          img_size: 64
+          batch_split:
+          - 0.6
+          - 0.2
+          - 0.2
+        monitor.min_batch_images: 30
+        train.include_batches: []
+    outs:
+    - path: artifacts/data/X_audit.npy
+      hash: md5
+      md5: 83b589b04f96b760f1875b7fe6b98d5c
+      size: 128
+    - path: artifacts/data/X_new.npy
+      hash: md5
+      md5: 83b589b04f96b760f1875b7fe6b98d5c
+      size: 128
+    - path: artifacts/data/X_test.npy
+      hash: md5
+      md5: e80476f80d1570519eb78cad7a08c48b
+      size: 4423808
+    - path: artifacts/data/X_train.npy
+      hash: md5
+      md5: a11595cf50b00b2ab31ae6131d9f2aaa
+      size: 13271168
+    - path: artifacts/data/X_val.npy
+      hash: md5
+      md5: 134b1f0de412f92d62f4a4c7bf275ed0
+      size: 4423808
+    - path: artifacts/data/meta_audit.csv
+      hash: md5
+      md5: b4fed520e17abfb156593b715c03447d
+      size: 38
+    - path: artifacts/data/meta_new.csv
+      hash: md5
+      md5: b4fed520e17abfb156593b715c03447d
+      size: 38
+    - path: artifacts/data/meta_test.csv
+      hash: md5
+      md5: ab0bc7dafb17c59e0533a91c3657cdd3
+      size: 9068
+    - path: artifacts/data/meta_train.csv
+      hash: md5
+      md5: c7ed4a6d88cf8407483f393fd9b0a2ee
+      size: 27133
+    - path: artifacts/data/meta_val.csv
+      hash: md5
+      md5: 023828d4997dfb4a0b6a96477d223e37
+      size: 9078
+    - path: artifacts/data/y_audit.npy
+      hash: md5
+      md5: c86bc024e4542e4cdf0f7a880c67c804
+      size: 128
+    - path: artifacts/data/y_new.npy
+      hash: md5
+      md5: c86bc024e4542e4cdf0f7a880c67c804
+      size: 128
+    - path: artifacts/data/y_test.npy
+      hash: md5
+      md5: dc122a0ebfa6f3e59171f4f1f1063edc
+      size: 488
+    - path: artifacts/data/y_train.npy
+      hash: md5
+      md5: 475c2850ee0b323980910eddaac38115
+      size: 1208
+    - path: artifacts/data/y_val.npy
+      hash: md5
+      md5: dc122a0ebfa6f3e59171f4f1f1063edc
+      size: 488
+    - path: artifacts/preprocessing/data_validation.json
+      hash: md5
+      md5: aa88821efd6148e0f51dd59e91b9b027
+      size: 166
+    - path: artifacts/preprocessing/preprocessing.json
+      hash: md5
+      md5: d32b63a7b5487541800b4b5eaa516471
+      size: 440
+    - path: artifacts/preprocessing/reference_stats.json
+      hash: md5
+      md5: bc5303aefa1327d41e461cc7f25cd155
+      size: 823
+  train:
+    cmd: python -m src.mlops.train
+    deps:
+    - path: artifacts/data/X_train.npy
+      hash: md5
+      md5: a11595cf50b00b2ab31ae6131d9f2aaa
+      size: 13271168
+    - path: artifacts/data/X_val.npy
+      hash: md5
+      md5: 134b1f0de412f92d62f4a4c7bf275ed0
+      size: 4423808
+    - path: artifacts/data/meta_train.csv
+      hash: md5
+      md5: c7ed4a6d88cf8407483f393fd9b0a2ee
+      size: 27133
+    - path: artifacts/data/meta_val.csv
+      hash: md5
+      md5: 023828d4997dfb4a0b6a96477d223e37
+      size: 9078
+    - path: artifacts/data/y_train.npy
+      hash: md5
+      md5: 475c2850ee0b323980910eddaac38115
+      size: 1208
+    - path: artifacts/data/y_val.npy
+      hash: md5
+      md5: dc122a0ebfa6f3e59171f4f1f1063edc
+      size: 488
+    - path: src/mlops/model.py
+      hash: md5
+      md5: 383162277baea41e8df8703a6192a369
+      size: 2033
+    - path: src/mlops/train.py
+      hash: md5
+      md5: ab36b76cf724e5d76669ee55c6a740f7
+      size: 3650
+    params:
+      params.yaml:
+        model:
+          name: pad-cnn64
+          version: 1.0.0
+        train:
+          seed: 42
+          epochs: 30
+          batch_size: 32
+          learning_rate: 0.001
+          early_stopping_patience: 6
+          target_bpcer: 0.05
+          include_batches: []
+    outs:
+    - path: artifacts/metrics/training_history.json
+      hash: md5
+      md5: bb6989bb4cfb88cabac5e82d63adece4
+      size: 2691
+    - path: artifacts/models/model.keras
+      hash: md5
+      md5: 521b3f4ce671fd81df823158a6594d08
+      size: 110106
+    - path: artifacts/models/model_card.json
+      hash: md5
+      md5: 897666d8804e41513fb68cdfe5da5848
+      size: 701
+  evaluate:
+    cmd: python -m src.mlops.evaluate
+    deps:
+    - path: artifacts/data/X_audit.npy
+      hash: md5
+      md5: 83b589b04f96b760f1875b7fe6b98d5c
+      size: 128
+    - path: artifacts/data/X_test.npy
+      hash: md5
+      md5: e80476f80d1570519eb78cad7a08c48b
+      size: 4423808
+    - path: artifacts/data/meta_audit.csv
+      hash: md5
+      md5: b4fed520e17abfb156593b715c03447d
+      size: 38
+    - path: artifacts/data/meta_test.csv
+      hash: md5
+      md5: ab0bc7dafb17c59e0533a91c3657cdd3
+      size: 9068
+    - path: artifacts/data/y_audit.npy
+      hash: md5
+      md5: c86bc024e4542e4cdf0f7a880c67c804
+      size: 128
+    - path: artifacts/data/y_test.npy
+      hash: md5
+      md5: dc122a0ebfa6f3e59171f4f1f1063edc
+      size: 488
+    - path: artifacts/models/model.keras
+      hash: md5
+      md5: 521b3f4ce671fd81df823158a6594d08
+      size: 110106
+    - path: artifacts/models/model_card.json
+      hash: md5
+      md5: 897666d8804e41513fb68cdfe5da5848
+      size: 701
+    - path: src/mlops/evaluate.py
+      hash: md5
+      md5: c6a5b2fc5569543d5d0299151a3b6110
+      size: 2978
+    - path: src/mlops/report.py
+      hash: md5
+      md5: 015029af8f367bfeefe41e32e8d1a55a
+      size: 11942
+    outs:
+    - path: artifacts/metrics/evaluation_metrics.json
+      hash: md5
+      md5: bb0fe0d3f7e779673af594abcf93714b
+      size: 2546
+    - path: monitoring/reports/performance_report.html
+      hash: md5
+      md5: 7dc9000a1c387750cc9e45890ba6ac3a
+      size: 74110
+  monitor:
+    cmd: python -m src.mlops.monitor
+    deps:
+    - path: artifacts/data/X_new.npy
+      hash: md5
+      md5: 83b589b04f96b760f1875b7fe6b98d5c
+      size: 128
+    - path: artifacts/data/X_train.npy
+      hash: md5
+      md5: a11595cf50b00b2ab31ae6131d9f2aaa
+      size: 13271168
+    - path: artifacts/data/X_val.npy
+      hash: md5
+      md5: 134b1f0de412f92d62f4a4c7bf275ed0
+      size: 4423808
+    - path: artifacts/data/meta_new.csv
+      hash: md5
+      md5: b4fed520e17abfb156593b715c03447d
+      size: 38
+    - path: artifacts/data/meta_train.csv
+      hash: md5
+      md5: c7ed4a6d88cf8407483f393fd9b0a2ee
+      size: 27133
+    - path: artifacts/data/y_new.npy
+      hash: md5
+      md5: c86bc024e4542e4cdf0f7a880c67c804
+      size: 128
+    - path: artifacts/metrics/evaluation_metrics.json
+      hash: md5
+      md5: bb0fe0d3f7e779673af594abcf93714b
+      size: 2546
+    - path: artifacts/models/model.keras
+      hash: md5
+      md5: 521b3f4ce671fd81df823158a6594d08
+      size: 110106
+    - path: artifacts/models/model_card.json
+      hash: md5
+      md5: 897666d8804e41513fb68cdfe5da5848
+      size: 701
+    - path: artifacts/preprocessing/data_validation.json
+      hash: md5
+      md5: aa88821efd6148e0f51dd59e91b9b027
+      size: 166
+    - path: artifacts/preprocessing/preprocessing.json
+      hash: md5
+      md5: d32b63a7b5487541800b4b5eaa516471
+      size: 440
+    - path: src/mlops/monitor.py
+      hash: md5
+      md5: c469d1d7b851c8f4ba45a3b6e6c5535b
+      size: 8001
+    params:
+      params.yaml:
+        monitor:
+          psi_threshold: 0.2
+          psi_bins: 10
+          ks_alpha: 0.01
+          apcer_max: 0.1
+          bpcer_max: 0.1
+          acer_margin: 0.03
+          new_data_ratio: 0.1
+          min_batch_images: 30
+    outs:
+    - path: artifacts/metrics/monitoring_metrics.json
+      hash: md5
+      md5: fce2a7e84e0b48247c6ea33ee42324e3
+      size: 179
+    - path: monitoring/reports/decision.json
+      hash: md5
+      md5: 1e694c92092853036328388b654de183
+      size: 223
+    - path: monitoring/reports/drift_report.json
+      hash: md5
+      md5: 85b62f2c45f46c16f309a2f331a6fed1
+      size: 264

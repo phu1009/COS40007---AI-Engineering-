@@ -1,0 +1,21 @@
+{
+  "img_size": 64,
+  "input": "RGB uint8 stored, model input = pixels / 255 (float32)",
+  "base_split": "subject-disjoint 60/20/20, test frozen (sha256 checked)",
+  "batch_split": {
+    "train": 0.6,
+    "val": 0.2,
+    "audit": 0.2,
+    "by": "subject"
+  },
+  "included_batches": [],
+  "pending_batches": [],
+  "quarantined_batches": [],
+  "sizes": {
+    "train": 1080,
+    "val": 360,
+    "test": 360,
+    "audit": 0,
+    "new": 0
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "model": "pad-cnn64",
+  "version": "1.0.0",
+  "model_id": "pad-cnn64@1.0.0",
+  "architecture": "depthwise-separable CNN (Group Task 2), input 64x64x3, sigmoid live score",
+  "threshold": 0.946246,
+  "threshold_rule": "BPCER <= 5% on validation",
+  "trained_at": "2026-11-29T13:11:59+00:00",
+  "git_commit": "53785d2",
+  "tensorflow": "2.21.0",
+  "data_version": "raw:c6dac1cb new:d7517139",
+  "included_batches": [],
+  "train_images": 1080,
+  "val_images": 360,
+  "epochs_run": 28,
+  "training_seconds": 61.5,
+  "parameters": 3937,
+  "validation": {
+    "APCER": {
+      "print": 0.0,
+      "replay": 0.0
+    },
+    "APCER_max": 0.0,
+    "BPCER": 0.05,
+    "ACER": 0.025,
+    "roc_auc": 1.0
+  }
+}
