@@ -5,3 +5,4 @@
 2026-11-29T17:02:16+00:00 | decision (push): retrain=True reasons=['performance: APCER 98.9% > 10% (worst: replay_oled); ACER 49.9% vs released 2.5% (+3% limit)', 'new attack type(s): replay_oled', 'new data = 75% of the training set (>= 10%)']
 2026-11-29T17:02:21+00:00 | preprocess: sizes {'train': 1482, 'val': 561, 'test': 360, 'audit': 207, 'new': 0}; included=['batch_01_office', 'batch_02_lowlight_oled'] pending=[] quarantined=[]
 2026-11-29T17:03:29+00:00 | monitor: no new data; model pad-cnn64@1.1.0 unchanged
+2026-11-29T19:12:49+00:00 | decision (push): retrain=False reasons=none

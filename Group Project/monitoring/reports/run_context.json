@@ -1,284 +1,39 @@
 {
-  "time": "2026-11-29T17:02:13+00:00",
+  "time": "2026-11-29T19:12:46+00:00",
   "trigger": "push",
   "force": false,
   "manual_reason": "",
-  "retrain": true,
-  "reasons": [
-    "performance: APCER 98.9% > 10% (worst: replay_oled); ACER 49.9% vs released 2.5% (+3% limit)",
-    "new attack type(s): replay_oled",
-    "new data = 75% of the training set (>= 10%)"
-  ],
+  "retrain": false,
+  "reasons": [],
   "decision": {
-    "generated_at": "2026-11-29T17:02:13+00:00",
-    "model_id": "pad-cnn64@1.0.0",
-    "pending_batches": [
-      "batch_01_office",
-      "batch_02_lowlight_oled"
-    ],
-    "retrain_recommended": true,
-    "reasons": [
-      "performance: APCER 98.9% > 10% (worst: replay_oled); ACER 49.9% vs released 2.5% (+3% limit)",
-      "new attack type(s): replay_oled",
-      "new data = 75% of the training set (>= 10%)"
-    ],
-    "alerts": [
-      {
-        "severity": "warning",
-        "type": "data_drift",
-        "message": "data drift on brightness (PSI 1.51), contrast (PSI 0.85), sharpness (PSI 0.52), colour_cast (PSI 0.44), saturation (PSI 0.71)"
-      },
-      {
-        "severity": "critical",
-        "type": "performance",
-        "message": "APCER 98.9% > 10% (worst: replay_oled); ACER 49.9% vs released 2.5% (+3% limit)"
-      },
-      {
-        "severity": "warning",
-        "type": "concept_drift",
-        "message": "new attack instrument(s) in the audit data: replay_oled"
-      }
-    ],
-    "data_drift": true,
-    "status": "drift"
+    "generated_at": "2026-11-29T17:03:29+00:00",
+    "model_id": "pad-cnn64@1.1.0",
+    "pending_batches": [],
+    "retrain_recommended": false,
+    "reasons": [],
+    "alerts": [],
+    "data_drift": false,
+    "status": "no_new_data"
   },
   "drift": {
-    "generated_at": "2026-11-29T17:02:11+00:00",
-    "model_id": "pad-cnn64@1.0.0",
+    "generated_at": "2026-11-29T17:03:29+00:00",
+    "model_id": "pad-cnn64@1.1.0",
     "reference": "training images",
-    "current": [
-      "batch_01_office",
-      "batch_02_lowlight_oled"
-    ],
-    "n_reference": 1080,
-    "n_current": 810,
+    "current": [],
+    "n_reference": 1482,
+    "n_current": 0,
     "psi_threshold": 0.2,
     "ks_alpha": 0.01,
-    "features": {
-      "brightness": {
-        "psi": 1.5062,
-        "ks_stat": 0.5636,
-        "ks_p": 0.0,
-        "ref_mean": 126.545,
-        "cur_mean": 77.904,
-        "drift": true
-      },
-      "contrast": {
-        "psi": 0.8544,
-        "ks_stat": 0.3948,
-        "ks_p": 0.0,
-        "ref_mean": 27.287,
-        "cur_mean": 19.357,
-        "drift": true
-      },
-      "sharpness": {
-        "psi": 0.5168,
-        "ks_stat": 0.2423,
-        "ks_p": 0.0,
-        "ref_mean": 1758.087,
-        "cur_mean": 1960.344,
-        "drift": true
-      },
-      "colour_cast": {
-        "psi": 0.4416,
-        "ks_stat": 0.1787,
-        "ks_p": 0.0,
-        "ref_mean": -17.983,
-        "cur_mean": -20.455,
-        "drift": true
-      },
-      "saturation": {
-        "psi": 0.7118,
-        "ks_stat": 0.3858,
-        "ks_p": 0.0,
-        "ref_mean": 75.405,
-        "cur_mean": 54.678,
-        "drift": true
-      }
-    },
-    "score_psi": 1.0122,
-    "data_drift": true,
-    "drifted_features": [
-      "brightness",
-      "contrast",
-      "sharpness",
-      "colour_cast",
-      "saturation"
-    ],
-    "status": "drift"
+    "features": {},
+    "status": "no_new_data"
   },
   "monitoring": {
-    "generated_at": "2026-11-29T17:02:11+00:00",
-    "model_id": "pad-cnn64@1.0.0",
-    "threshold": 0.929736,
-    "pending_batches": [
-      "batch_01_office",
-      "batch_02_lowlight_oled"
-    ],
-    "new_images": 810,
-    "performance_on_new_data": {
-      "n": 810,
-      "n_live": 210,
-      "n_attack": 600,
-      "threshold": 0.9297,
-      "BPCER": 0.009523809523809525,
-      "APCER": {
-        "print": 0.2904761904761905,
-        "replay": 0.3476190476190476,
-        "replay_oled": 0.9888888888888889
-      },
-      "APCER_max": 0.9888888888888889,
-      "ACER": 0.4992063492063492,
-      "confusion_matrix": {
-        "live_as_live": 208,
-        "live_as_attack": 2,
-        "attack_as_live": 312,
-        "attack_as_attack": 288
-      },
-      "accuracy": 0.6123456790123457,
-      "precision": 0.4,
-      "recall": 0.9904761904761905,
-      "f1": 0.5698630136986301,
-      "roc_auc": 0.853134917464579,
-      "by_batch": {
-        "batch_01_office": {
-          "n": 90,
-          "n_live": 30,
-          "n_attack": 60,
-          "threshold": 0.9297,
-          "BPCER": 0.03333333333333333,
-          "APCER": {
-            "print": 0.0,
-            "replay": 0.0
-          },
-          "APCER_max": 0.0,
-          "ACER": 0.016666666666666666,
-          "confusion_matrix": {
-            "live_as_live": 29,
-            "live_as_attack": 1,
-            "attack_as_live": 0,
-            "attack_as_attack": 60
-          },
-          "accuracy": 0.9888888888888889,
-          "precision": 1.0,
-          "recall": 0.9666666666666667,
-          "f1": 0.983050847457627,
-          "roc_auc": 1.0
-        },
-        "batch_02_lowlight_oled": {
-          "n": 720,
-          "n_live": 180,
-          "n_attack": 540,
-          "threshold": 0.9297,
-          "BPCER": 0.005555555555555556,
-          "APCER": {
-            "print": 0.3388888888888889,
-            "replay": 0.40555555555555556,
-            "replay_oled": 0.9888888888888889
-          },
-          "APCER_max": 0.9888888888888889,
-          "ACER": 0.49722222222222223,
-          "confusion_matrix": {
-            "live_as_live": 179,
-            "live_as_attack": 1,
-            "attack_as_live": 312,
-            "attack_as_attack": 228
-          },
-          "accuracy": 0.5652777777777778,
-          "precision": 0.3645621181262729,
-          "recall": 0.9944444444444445,
-          "f1": 0.533532041728763,
-          "roc_auc": 0.8761316848347731
-        }
-      },
-      "by_lighting": {
-        "bright": {
-          "n": 15,
-          "n_live": 5,
-          "n_attack": 10,
-          "threshold": 0.9297,
-          "BPCER": 0.0,
-          "APCER": {
-            "print": 0.0,
-            "replay": 0.0
-          },
-          "APCER_max": 0.0,
-          "ACER": 0.0,
-          "confusion_matrix": {
-            "live_as_live": 5,
-            "live_as_attack": 0,
-            "attack_as_live": 0,
-            "attack_as_attack": 10
-          },
-          "accuracy": 1.0,
-          "precision": 1.0,
-          "recall": 1.0,
-          "f1": 1.0,
-          "roc_auc": 1.0
-        },
-        "dark": {
-          "n": 479,
-          "n_live": 129,
-          "n_attack": 350,
-          "threshold": 0.9297,
-          "BPCER": 0.0,
-          "APCER": {
-            "print": 0.5446428571428571,
-            "replay": 0.6186440677966102,
-            "replay_oled": 1.0
-          },
-          "APCER_max": 1.0,
-          "ACER": 0.5,
-          "confusion_matrix": {
-            "live_as_live": 129,
-            "live_as_attack": 0,
-            "attack_as_live": 254,
-            "attack_as_attack": 96
-          },
-          "accuracy": 0.4697286012526096,
-          "precision": 0.3368146214099217,
-          "recall": 1.0,
-          "f1": 0.50390625,
-          "roc_auc": 0.9695681061303081
-        },
-        "normal": {
-          "n": 316,
-          "n_live": 76,
-          "n_attack": 240,
-          "threshold": 0.9297,
-          "BPCER": 0.02631578947368421,
-          "APCER": {
-            "print": 0.0,
-            "replay": 0.0,
-            "replay_oled": 0.9666666666666667
-          },
-          "APCER_max": 0.9666666666666667,
-          "ACER": 0.4964912280701754,
-          "confusion_matrix": {
-            "live_as_live": 74,
-            "live_as_attack": 2,
-            "attack_as_live": 58,
-            "attack_as_attack": 182
-          },
-          "accuracy": 0.810126582278481,
-          "precision": 0.5606060606060606,
-          "recall": 0.9736842105263158,
-          "f1": 0.7115384615384615,
-          "roc_auc": 0.8407894745085125
-        }
-      }
-    },
-    "status": "evaluated",
-    "new_attack_types": [
-      "replay_oled"
-    ],
-    "new_data_ratio": 0.75,
-    "class_counts": {
-      "live": 210,
-      "print": 210,
-      "replay": 210,
-      "replay_oled": 180
-    }
+    "generated_at": "2026-11-29T17:03:29+00:00",
+    "model_id": "pad-cnn64@1.1.0",
+    "threshold": 0.708466,
+    "pending_batches": [],
+    "new_images": 0,
+    "status": "no_new_data"
   },
-  "model_before": "pad-cnn64@1.0.0"
+  "model_before": "pad-cnn64@1.1.0"
 }
