@@ -1,21 +1,26 @@
-# Anti-Spoofing Login – Edge Liveness Detection on Raspberry Pi 5
+# Anti-Spoofing Login – Edge Liveness Detection on Raspberry Pi 3
 
 COS40007 Artificial Intelligence Engineering – Group 3
 
-A camera-based login check that tells a live person apart from a printed photo, a photo on a screen or a replayed video. The anti-spoofing model runs on a Raspberry Pi 5 with Camera Module 3; a web login page and a backend API combine its result with the password check.
+A camera-based login check that tells a live person apart from a printed photo, a photo on a screen or a replayed video. The anti-spoofing model runs on a Raspberry Pi 3 with a Pi camera (or USB webcam); a web login page and a backend API combine its result with the password check.
+
+> **Hardware change (DD9, 29/11/2026):** Group Task 1 planned a Raspberry Pi 5. We could not afford one (Pi 5 prices rose several times in 2026), so the project runs on the Raspberry Pi 3 the team already owns. The latency targets are unchanged and the Pi 3 results are reported against them – see `docs/project-documentation.md` (DD9).
 
 ![System blueprint](docs/architecture/system_blueprint.png)
 
 ## Repository structure
 
 ```
-.github/workflows/   CI workflow (lint + tests); train and release workflows come in a later task
-configs/             Versioned configuration (model version, threshold, preprocessing, retry limit)
-data/                DVC pointers only – datasets and face images are never committed
+.github/workflows/   (repo root) group-project-ci.yml (lint + tests), train.yml (Task 2), retrain.yml (Task 3)
+configs/             Versioned edge configuration (model version, threshold, preprocessing, retry limit)
+dvc.yaml, params.yaml  Task 3 DVC pipeline (preprocess → train → evaluate → monitor) and its parameters
+data/                DVC pointers (raw.dvc, new.dvc) + data/specs – datasets and face images are never committed
 docs/                Project documentation, architecture diagram, Jira import, task reports
   task1/             Group Task 1 – System Blueprint & Project Planning
 src/preprocessing/   Shared preprocessing (used for training and on the Pi)
 src/training/        Training and evaluation code
+src/mlops/           Task 3 retraining & monitoring pipeline (drift, champion–challenger, dashboard)
+artifacts/, monitoring/  Pipeline outputs: metrics, model card, metadata, reports, logs, alerts
 src/edge/            Raspberry Pi service: capture, inference, decision engine
 models/              Model cards and licences (weights come from GitHub Releases, not git)
 scripts/             Raspberry Pi setup and autostart scripts
@@ -45,3 +50,4 @@ tests/               Automated tests
 - Project documentation: `docs/Project_Documentation.docx` (Markdown copy: `docs/project-documentation.md`)
 - Group Task 1 report: `docs/task1/`
 - Raspberry Pi edge service – setup and run guide: `docs/edge/raspberry-pi-3-setup.md`
+- Retraining & monitoring pipeline (Group Task 3): `docs/mlops/README.md`, dashboard `monitoring/reports/monitoring_dashboard.html`

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1420" height="905" viewBox="0 0 1420 905" font-family="Liberation Sans, Arial, Helvetica, sans-serif">
 <defs><marker id="arS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker><marker id="arD" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2E75B6"/></marker><marker id="arF" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#C00000"/></marker></defs>
 <rect x="0" y="0" width="1420" height="905" fill="#FFFFFF"/>
-<text x="14" y="28" font-size="21" font-weight="bold" fill="#1A1A1A">System Blueprint — Anti-Spoofing Login with Edge Liveness Detection on Raspberry Pi 5</text>
+<text x="14" y="28" font-size="21" font-weight="bold" fill="#1A1A1A">System Blueprint — Anti-Spoofing Login with Edge Liveness Detection on Raspberry Pi 3</text>
 <text x="14" y="56" font-size="12.5" font-weight="bold" fill="#333">Sprint:</text>
 <rect x="64" y="43" width="28.671875" height="17" rx="8.5" fill="#7F7F7F"/>
 <text x="78.3359375" y="56" font-size="12" font-weight="bold" fill="#fff" text-anchor="middle">S0</text>
@@ -23,13 +23,13 @@
 <line x1="1031.859375" y1="52" x2="1065.859375" y2="52" stroke="#2E75B6" stroke-width="2" stroke-dasharray="7 4" marker-end="url(#arD)"/>
 <text x="1071.859375" y="56" font-size="12.5" fill="#333">model / code artifact</text>
 <line x1="1200.390625" y1="52" x2="1234.390625" y2="52" stroke="#C00000" stroke-width="2" stroke-dasharray="2 4" marker-end="url(#arF)"/>
-<text x="1240.390625" y="56" font-size="12.5" fill="#333">monitoring & feedback</text>
+<text x="1240.390625" y="56" font-size="12.5" fill="#333">monitoring &amp; feedback</text>
 <rect x="8" y="80" width="1404" height="272" rx="10" fill="#F2F7FC" stroke="#5B8DB8" stroke-width="1.2"/>
 <text x="24" y="216.0" font-size="13" font-weight="bold" fill="#1F4E79" text-anchor="middle" transform="rotate(-90 24 216.0)" dominant-baseline="middle">OFFLINE ML PIPELINE</text>
 <text x="40" y="216.0" font-size="11.5" fill="#1F4E79" text-anchor="middle" transform="rotate(-90 40 216.0)" dominant-baseline="middle">laptop / Google Colab</text>
 <rect x="8" y="396" width="1404" height="196" rx="10" fill="#F3FAF5" stroke="#4E9A66" stroke-width="1.2"/>
 <text x="24" y="494.0" font-size="13" font-weight="bold" fill="#1E5631" text-anchor="middle" transform="rotate(-90 24 494.0)" dominant-baseline="middle">EDGE DEVICE</text>
-<text x="40" y="494.0" font-size="11.5" fill="#1E5631" text-anchor="middle" transform="rotate(-90 40 494.0)" dominant-baseline="middle">Raspberry Pi 5 + Camera Module 3</text>
+<text x="40" y="494.0" font-size="11.5" fill="#1E5631" text-anchor="middle" transform="rotate(-90 40 494.0)" dominant-baseline="middle">Raspberry Pi 3 + Pi Camera (DD9)</text>
 <rect x="8" y="640" width="1404" height="182" rx="10" fill="#FFF8F0" stroke="#C77A2E" stroke-width="1.2"/>
 <text x="24" y="731.0" font-size="13" font-weight="bold" fill="#7A4310" text-anchor="middle" transform="rotate(-90 24 731.0)" dominant-baseline="middle">APPLICATION &amp; OPS</text>
 <text x="40" y="731.0" font-size="11.5" fill="#7A4310" text-anchor="middle" transform="rotate(-90 40 731.0)" dominant-baseline="middle">web UI + backend</text>
