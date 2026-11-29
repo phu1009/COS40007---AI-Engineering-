@@ -1,0 +1,11 @@
+# New-data batch 2: evening session in a dim room (data drift) plus a red-team set made with a
+# high-resolution OLED phone (new attack instrument = concept drift, Task 1 section 3.3).
+name: batch_02_lowlight_oled
+kind: batch
+seed: 2002
+subject_offset: 2000
+subjects: 30
+captures_per_class: 6
+lighting: {dark: 0.7, normal: 0.3}
+attacks: [print, replay, replay_oled]
+description: Low-light Pi-camera session and red-team OLED-phone replay attacks.
