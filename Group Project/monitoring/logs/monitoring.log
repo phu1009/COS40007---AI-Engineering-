@@ -1,2 +1,7 @@
 2026-11-29T13:10:55+00:00 | preprocess: sizes {'train': 1080, 'val': 360, 'test': 360, 'audit': 0, 'new': 0}; included=[] pending=[] quarantined=[]
 2026-11-29T13:12:07+00:00 | monitor: no new data; model pad-cnn64@1.0.0 unchanged
+2026-11-29T17:01:23+00:00 | preprocess: sizes {'train': 1080, 'val': 360, 'test': 360, 'audit': 0, 'new': 810}; included=[] pending=['batch_01_office', 'batch_02_lowlight_oled'] quarantined=[]
+2026-11-29T17:02:13+00:00 | monitor: 810 new images from ['batch_01_office', 'batch_02_lowlight_oled']; drift=['brightness', 'contrast', 'sharpness', 'colour_cast', 'saturation']; APCER_max=98.89% BPCER=0.95% ACER=49.92%; ratio=75.0%; reasons=['performance: APCER 98.9% > 10% (worst: replay_oled); ACER 49.9% vs released 2.5% (+3% limit)', 'new attack type(s): replay_oled', 'new data = 75% of the training set (>= 10%)']
+2026-11-29T17:02:16+00:00 | decision (push): retrain=True reasons=['performance: APCER 98.9% > 10% (worst: replay_oled); ACER 49.9% vs released 2.5% (+3% limit)', 'new attack type(s): replay_oled', 'new data = 75% of the training set (>= 10%)']
+2026-11-29T17:02:21+00:00 | preprocess: sizes {'train': 1482, 'val': 561, 'test': 360, 'audit': 207, 'new': 0}; included=['batch_01_office', 'batch_02_lowlight_oled'] pending=[] quarantined=[]
+2026-11-29T17:03:29+00:00 | monitor: no new data; model pad-cnn64@1.1.0 unchanged

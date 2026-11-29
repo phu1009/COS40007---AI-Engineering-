@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-11-29T13:12:07+00:00",
-  "model_id": "pad-cnn64@1.0.0",
+  "generated_at": "2026-11-29T17:03:29+00:00",
+  "model_id": "pad-cnn64@1.1.0",
   "reference": "training images",
   "current": [],
-  "n_reference": 1080,
+  "n_reference": 1482,
   "n_current": 0,
   "psi_threshold": 0.2,
   "ks_alpha": 0.01,

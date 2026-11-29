@@ -1,0 +1,14 @@
+[
+  {
+    "model_id": "pad-cnn64@1.1.0",
+    "status": "champion",
+    "trained_at": "2026-11-29T17:03:21+00:00",
+    "included_batches": [
+      "batch_01_office",
+      "batch_02_lowlight_oled"
+    ],
+    "test_acer": 0.04583333333333333,
+    "audit_apcer_max": 0.041666666666666664,
+    "note": "promoted over pad-cnn64@1.0.0"
+  }
+]

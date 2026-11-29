@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-11-29T13:12:07+00:00",
-  "model_id": "pad-cnn64@1.0.0",
-  "threshold": 0.946246,
+  "generated_at": "2026-11-29T17:03:29+00:00",
+  "model_id": "pad-cnn64@1.1.0",
+  "threshold": 0.708466,
   "pending_batches": [],
   "new_images": 0,
   "status": "no_new_data"

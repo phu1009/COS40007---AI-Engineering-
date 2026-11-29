@@ -7,7 +7,7 @@ data:
 
 model:
   name: pad-cnn64
-  version: 1.0.0          # pad-model vMAJOR.MINOR.PATCH (Task 1 §3.4); retrain = MINOR + 1
+  version: 1.1.0          # pad-model vMAJOR.MINOR.PATCH (Task 1 §3.4); retrain = MINOR + 1
 
 train:
   seed: 42
@@ -16,7 +16,7 @@ train:
   learning_rate: 0.001
   early_stopping_patience: 6
   target_bpcer: 0.05      # threshold chosen on VALIDATION data so that BPCER <= 5 % (DD5)
-  include_batches: []     # new-data batches promoted into training (managed by src/mlops/retrain.py)
+  include_batches: [batch_01_office, batch_02_lowlight_oled] # new-data batches promoted into training (managed by src/mlops/retrain.py)
 
 monitor:
   psi_threshold: 0.2      # data drift (Task 1 §3.3): PSI > 0.2

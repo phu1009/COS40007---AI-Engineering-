@@ -1,0 +1,80 @@
+{
+  "time": "2026-11-29T17:03:31+00:00",
+  "champion": "pad-cnn64@1.0.0",
+  "challenger": "pad-cnn64@1.1.0",
+  "new_batches": [
+    "batch_01_office",
+    "batch_02_lowlight_oled"
+  ],
+  "checks": [
+    {
+      "check": "validation: APCER at BPCER <= 5% matches or beats champion",
+      "challenger": 0.005780346820809248,
+      "champion": 1.0,
+      "limit": 1.0,
+      "pass": true
+    },
+    {
+      "check": "red-team audit set: APCER matches or beats champion",
+      "challenger": 0.041666666666666664,
+      "champion": 0.9791666666666666,
+      "limit": 0.9791666666666666,
+      "pass": true
+    },
+    {
+      "check": "red-team audit set: BPCER <= 10%",
+      "challenger": 0.0,
+      "champion": 0.0,
+      "limit": 0.1,
+      "pass": true
+    }
+  ],
+  "promoted": true,
+  "operating_points": {
+    "challenger_threshold": 0.708466,
+    "champion_threshold_on_new_val": 0.9396772980690002
+  },
+  "champion_metrics": {
+    "test": {
+      "APCER": {
+        "print": 0.0,
+        "replay": 0.0
+      },
+      "APCER_max": 0.0,
+      "BPCER": 0.075,
+      "ACER": 0.0375
+    },
+    "audit": {
+      "APCER": {
+        "print": 0.33962264150943394,
+        "replay": 0.2830188679245283,
+        "replay_oled": 0.9791666666666666
+      },
+      "APCER_max": 0.9791666666666666,
+      "BPCER": 0.0,
+      "ACER": 0.4895833333333333
+    }
+  },
+  "challenger_metrics": {
+    "test": {
+      "APCER": {
+        "print": 0.0,
+        "replay": 0.0
+      },
+      "APCER_max": 0.0,
+      "BPCER": 0.09166666666666666,
+      "ACER": 0.04583333333333333
+    },
+    "audit": {
+      "APCER": {
+        "print": 0.0,
+        "replay": 0.0,
+        "replay_oled": 0.041666666666666664
+      },
+      "APCER_max": 0.041666666666666664,
+      "BPCER": 0.0,
+      "ACER": 0.020833333333333332
+    }
+  },
+  "note": "test-set metrics are reported only (never used for promotion); Pi 3 latency of a promoted model is checked on the device after release (src/edge/bench.py)"
+}

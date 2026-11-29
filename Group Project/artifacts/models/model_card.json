@@ -1,28 +1,32 @@
 {
   "model": "pad-cnn64",
-  "version": "1.0.0",
-  "model_id": "pad-cnn64@1.0.0",
+  "version": "1.1.0",
+  "model_id": "pad-cnn64@1.1.0",
   "architecture": "depthwise-separable CNN (Group Task 2), input 64x64x3, sigmoid live score",
-  "threshold": 0.946246,
+  "threshold": 0.708466,
   "threshold_rule": "BPCER <= 5% on validation",
-  "trained_at": "2026-11-29T13:11:59+00:00",
-  "git_commit": "53785d2",
+  "trained_at": "2026-11-29T17:03:21+00:00",
+  "git_commit": "7f4205a",
   "tensorflow": "2.21.0",
-  "data_version": "raw:c6dac1cb new:d7517139",
-  "included_batches": [],
-  "train_images": 1080,
-  "val_images": 360,
-  "epochs_run": 28,
-  "training_seconds": 61.5,
+  "data_version": "raw:c6dac1cb new:91fcf7ff",
+  "included_batches": [
+    "batch_01_office",
+    "batch_02_lowlight_oled"
+  ],
+  "train_images": 1482,
+  "val_images": 561,
+  "epochs_run": 30,
+  "training_seconds": 57.5,
   "parameters": 3937,
   "validation": {
     "APCER": {
       "print": 0.0,
-      "replay": 0.0
+      "replay": 0.005780346820809248,
+      "replay_oled": 0.0
     },
-    "APCER_max": 0.0,
-    "BPCER": 0.05,
-    "ACER": 0.025,
-    "roc_auc": 1.0
+    "APCER_max": 0.005780346820809248,
+    "BPCER": 0.046242774566473986,
+    "ACER": 0.026011560693641616,
+    "roc_auc": 0.9997467375678297
   }
 }

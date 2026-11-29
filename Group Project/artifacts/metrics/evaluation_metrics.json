@@ -1,60 +1,135 @@
 {
-  "model_id": "pad-cnn64@1.0.0",
-  "threshold": 0.946246,
-  "data_version": "raw:c6dac1cb new:d7517139",
+  "model_id": "pad-cnn64@1.1.0",
+  "threshold": 0.708466,
+  "data_version": "raw:c6dac1cb new:91fcf7ff",
   "test": {
     "n": 360,
     "n_live": 120,
     "n_attack": 240,
-    "threshold": 0.9462,
-    "BPCER": 0.03333333333333333,
+    "threshold": 0.7085,
+    "BPCER": 0.09166666666666666,
     "APCER": {
       "print": 0.0,
       "replay": 0.0
     },
     "APCER_max": 0.0,
-    "ACER": 0.016666666666666666,
+    "ACER": 0.04583333333333333,
     "confusion_matrix": {
-      "live_as_live": 116,
-      "live_as_attack": 4,
+      "live_as_live": 109,
+      "live_as_attack": 11,
       "attack_as_live": 0,
       "attack_as_attack": 240
     },
-    "accuracy": 0.9888888888888889,
+    "accuracy": 0.9694444444444444,
     "precision": 1.0,
-    "recall": 0.9666666666666667,
-    "f1": 0.983050847457627,
-    "roc_auc": 0.9999652778090806,
+    "recall": 0.9083333333333333,
+    "f1": 0.9519650655021834,
+    "roc_auc": 1.0,
     "by_lighting": {
       "backlit": {
         "n": 30,
         "n_live": 10,
         "n_attack": 20,
-        "threshold": 0.9462,
-        "BPCER": 0.4,
+        "threshold": 0.7085,
+        "BPCER": 0.1,
         "APCER": {
           "print": 0.0,
           "replay": 0.0
         },
         "APCER_max": 0.0,
-        "ACER": 0.2,
+        "ACER": 0.05,
         "confusion_matrix": {
-          "live_as_live": 6,
-          "live_as_attack": 4,
+          "live_as_live": 9,
+          "live_as_attack": 1,
           "attack_as_live": 0,
           "attack_as_attack": 20
         },
-        "accuracy": 0.8666666666666667,
+        "accuracy": 0.9666666666666667,
         "precision": 1.0,
-        "recall": 0.6,
-        "f1": 0.7499999999999999,
+        "recall": 0.9,
+        "f1": 0.9473684210526316,
         "roc_auc": 1.0
       },
       "bright": {
         "n": 34,
         "n_live": 12,
         "n_attack": 22,
-        "threshold": 0.9462,
+        "threshold": 0.7085,
+        "BPCER": 0.16666666666666666,
+        "APCER": {
+          "print": 0.0,
+          "replay": 0.0
+        },
+        "APCER_max": 0.0,
+        "ACER": 0.08333333333333333,
+        "confusion_matrix": {
+          "live_as_live": 10,
+          "live_as_attack": 2,
+          "attack_as_live": 0,
+          "attack_as_attack": 22
+        },
+        "accuracy": 0.9411764705882353,
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "roc_auc": 1.0
+      },
+      "normal": {
+        "n": 296,
+        "n_live": 98,
+        "n_attack": 198,
+        "threshold": 0.7085,
+        "BPCER": 0.08163265306122448,
+        "APCER": {
+          "print": 0.0,
+          "replay": 0.0
+        },
+        "APCER_max": 0.0,
+        "ACER": 0.04081632653061224,
+        "confusion_matrix": {
+          "live_as_live": 90,
+          "live_as_attack": 8,
+          "attack_as_live": 0,
+          "attack_as_attack": 198
+        },
+        "accuracy": 0.972972972972973,
+        "precision": 1.0,
+        "recall": 0.9183673469387755,
+        "f1": 0.9574468085106383,
+        "roc_auc": 1.0
+      }
+    }
+  },
+  "audit": {
+    "n": 207,
+    "n_live": 53,
+    "n_attack": 154,
+    "threshold": 0.7085,
+    "BPCER": 0.0,
+    "APCER": {
+      "print": 0.0,
+      "replay": 0.0,
+      "replay_oled": 0.041666666666666664
+    },
+    "APCER_max": 0.041666666666666664,
+    "ACER": 0.020833333333333332,
+    "confusion_matrix": {
+      "live_as_live": 53,
+      "live_as_attack": 0,
+      "attack_as_live": 2,
+      "attack_as_attack": 152
+    },
+    "accuracy": 0.9903381642512077,
+    "precision": 0.9636363636363636,
+    "recall": 1.0,
+    "f1": 0.9814814814814815,
+    "roc_auc": 0.9973045823661096,
+    "by_lighting": {
+      "bright": {
+        "n": 3,
+        "n_live": 1,
+        "n_attack": 2,
+        "threshold": 0.7085,
         "BPCER": 0.0,
         "APCER": {
           "print": 0.0,
@@ -63,10 +138,35 @@
         "APCER_max": 0.0,
         "ACER": 0.0,
         "confusion_matrix": {
-          "live_as_live": 12,
+          "live_as_live": 1,
           "live_as_attack": 0,
           "attack_as_live": 0,
-          "attack_as_attack": 22
+          "attack_as_attack": 2
+        },
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "roc_auc": 1.0
+      },
+      "dark": {
+        "n": 127,
+        "n_live": 34,
+        "n_attack": 93,
+        "threshold": 0.7085,
+        "BPCER": 0.0,
+        "APCER": {
+          "print": 0.0,
+          "replay": 0.0,
+          "replay_oled": 0.0
+        },
+        "APCER_max": 0.0,
+        "ACER": 0.0,
+        "confusion_matrix": {
+          "live_as_live": 34,
+          "live_as_attack": 0,
+          "attack_as_live": 0,
+          "attack_as_attack": 93
         },
         "accuracy": 1.0,
         "precision": 1.0,
@@ -75,10 +175,37 @@
         "roc_auc": 1.0
       },
       "normal": {
-        "n": 296,
-        "n_live": 98,
-        "n_attack": 198,
-        "threshold": 0.9462,
+        "n": 77,
+        "n_live": 18,
+        "n_attack": 59,
+        "threshold": 0.7085,
+        "BPCER": 0.0,
+        "APCER": {
+          "print": 0.0,
+          "replay": 0.0,
+          "replay_oled": 0.125
+        },
+        "APCER_max": 0.125,
+        "ACER": 0.0625,
+        "confusion_matrix": {
+          "live_as_live": 18,
+          "live_as_attack": 0,
+          "attack_as_live": 2,
+          "attack_as_attack": 57
+        },
+        "accuracy": 0.974025974025974,
+        "precision": 0.9,
+        "recall": 1.0,
+        "f1": 0.9473684210526316,
+        "roc_auc": 0.995291901838294
+      }
+    },
+    "by_batch": {
+      "batch_01_office": {
+        "n": 15,
+        "n_live": 5,
+        "n_attack": 10,
+        "threshold": 0.7085,
         "BPCER": 0.0,
         "APCER": {
           "print": 0.0,
@@ -87,23 +214,47 @@
         "APCER_max": 0.0,
         "ACER": 0.0,
         "confusion_matrix": {
-          "live_as_live": 98,
+          "live_as_live": 5,
           "live_as_attack": 0,
           "attack_as_live": 0,
-          "attack_as_attack": 198
+          "attack_as_attack": 10
         },
         "accuracy": 1.0,
         "precision": 1.0,
         "recall": 1.0,
         "f1": 1.0,
         "roc_auc": 1.0
+      },
+      "batch_02_lowlight_oled": {
+        "n": 192,
+        "n_live": 48,
+        "n_attack": 144,
+        "threshold": 0.7085,
+        "BPCER": 0.0,
+        "APCER": {
+          "print": 0.0,
+          "replay": 0.0,
+          "replay_oled": 0.041666666666666664
+        },
+        "APCER_max": 0.041666666666666664,
+        "ACER": 0.020833333333333332,
+        "confusion_matrix": {
+          "live_as_live": 48,
+          "live_as_attack": 0,
+          "attack_as_live": 2,
+          "attack_as_attack": 142
+        },
+        "accuracy": 0.9895833333333334,
+        "precision": 0.96,
+        "recall": 1.0,
+        "f1": 0.9795918367346939,
+        "roc_auc": 0.9972511571109794
       }
     }
   },
-  "audit": null,
   "cpu_latency": {
-    "median_ms": 6.86,
-    "p95_ms": 7.2,
+    "median_ms": 5.32,
+    "p95_ms": 5.42,
     "note": "measured on the CI runner CPU; Pi 3 latency is measured on the device (src/edge/bench.py)"
   }
 }

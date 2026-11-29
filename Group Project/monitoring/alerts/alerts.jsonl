@@ -1,0 +1,4 @@
+{"severity": "warning", "type": "data_drift", "message": "data drift on brightness (PSI 1.51), contrast (PSI 0.85), sharpness (PSI 0.52), colour_cast (PSI 0.44), saturation (PSI 0.71)", "time": "2026-11-29T17:02:13+00:00"}
+{"severity": "critical", "type": "performance", "message": "APCER 98.9% > 10% (worst: replay_oled); ACER 49.9% vs released 2.5% (+3% limit)", "time": "2026-11-29T17:02:13+00:00"}
+{"severity": "warning", "type": "concept_drift", "message": "new attack instrument(s) in the audit data: replay_oled", "time": "2026-11-29T17:02:13+00:00"}
+{"time": "2026-11-29T17:03:32+00:00", "severity": "info", "type": "retraining", "message": "retrained \u2192 pad-cnn64@1.1.0 promoted"}

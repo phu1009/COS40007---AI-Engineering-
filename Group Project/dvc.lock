@@ -5,9 +5,9 @@ stages:
     deps:
     - path: data/new
       hash: md5
-      md5: d751713988987e9331980363e24189ce.dir
-      size: 0
-      nfiles: 0
+      md5: 91fcf7ff82e7973bbc454641ddaf1982.dir
+      size: 9993426
+      nfiles: 4
     - path: data/raw
       hash: md5
       md5: c6dac1cb059058434c4a136b97bdd812.dir
@@ -34,12 +34,14 @@ stages:
           - 0.2
           - 0.2
         monitor.min_batch_images: 30
-        train.include_batches: []
+        train.include_batches:
+        - batch_01_office
+        - batch_02_lowlight_oled
     outs:
     - path: artifacts/data/X_audit.npy
       hash: md5
-      md5: 83b589b04f96b760f1875b7fe6b98d5c
-      size: 128
+      md5: b70d4e4842658c663f264df1a6e175f0
+      size: 2543744
     - path: artifacts/data/X_new.npy
       hash: md5
       md5: 83b589b04f96b760f1875b7fe6b98d5c
@@ -50,16 +52,16 @@ stages:
       size: 4423808
     - path: artifacts/data/X_train.npy
       hash: md5
-      md5: a11595cf50b00b2ab31ae6131d9f2aaa
-      size: 13271168
+      md5: 6302b7e7a49eddbbef39ba5ec7811745
+      size: 18210944
     - path: artifacts/data/X_val.npy
       hash: md5
-      md5: 134b1f0de412f92d62f4a4c7bf275ed0
-      size: 4423808
+      md5: d62b9b3095abee63d95bc02c0b7c7bd4
+      size: 6893696
     - path: artifacts/data/meta_audit.csv
       hash: md5
-      md5: b4fed520e17abfb156593b715c03447d
-      size: 38
+      md5: 5c9e95435a76e40aa21e7fb018cf44bc
+      size: 8868
     - path: artifacts/data/meta_new.csv
       hash: md5
       md5: b4fed520e17abfb156593b715c03447d
@@ -70,16 +72,16 @@ stages:
       size: 9068
     - path: artifacts/data/meta_train.csv
       hash: md5
-      md5: c7ed4a6d88cf8407483f393fd9b0a2ee
-      size: 27133
+      md5: 4d765704c0723a9cc076fe29da258fc9
+      size: 44193
     - path: artifacts/data/meta_val.csv
       hash: md5
-      md5: 023828d4997dfb4a0b6a96477d223e37
-      size: 9078
+      md5: ba6763fb76254f1f6bc39ae10ea1e629
+      size: 17510
     - path: artifacts/data/y_audit.npy
       hash: md5
-      md5: c86bc024e4542e4cdf0f7a880c67c804
-      size: 128
+      md5: cda984897134ea3d7eee1b6bf32e1d8a
+      size: 335
     - path: artifacts/data/y_new.npy
       hash: md5
       md5: c86bc024e4542e4cdf0f7a880c67c804
@@ -90,51 +92,51 @@ stages:
       size: 488
     - path: artifacts/data/y_train.npy
       hash: md5
-      md5: 475c2850ee0b323980910eddaac38115
-      size: 1208
+      md5: 2ad43b6b59d3dc9e48a65594f0708efb
+      size: 1610
     - path: artifacts/data/y_val.npy
       hash: md5
-      md5: dc122a0ebfa6f3e59171f4f1f1063edc
-      size: 488
+      md5: 502f5de82b32b2cd3ae76e387dec9a68
+      size: 689
     - path: artifacts/preprocessing/data_validation.json
       hash: md5
-      md5: aa88821efd6148e0f51dd59e91b9b027
-      size: 166
+      md5: a5bf53c20e06c7f123c730247b737371
+      size: 430
     - path: artifacts/preprocessing/preprocessing.json
       hash: md5
-      md5: d32b63a7b5487541800b4b5eaa516471
-      size: 440
+      md5: 85cb92d092dfc86a8e53e938b676894e
+      size: 497
     - path: artifacts/preprocessing/reference_stats.json
       hash: md5
-      md5: bc5303aefa1327d41e461cc7f25cd155
-      size: 823
+      md5: ca3ed6c342f32fb7206179ab3724b734
+      size: 824
   train:
     cmd: python -m src.mlops.train
     deps:
     - path: artifacts/data/X_train.npy
       hash: md5
-      md5: a11595cf50b00b2ab31ae6131d9f2aaa
-      size: 13271168
+      md5: 6302b7e7a49eddbbef39ba5ec7811745
+      size: 18210944
     - path: artifacts/data/X_val.npy
       hash: md5
-      md5: 134b1f0de412f92d62f4a4c7bf275ed0
-      size: 4423808
+      md5: d62b9b3095abee63d95bc02c0b7c7bd4
+      size: 6893696
     - path: artifacts/data/meta_train.csv
       hash: md5
-      md5: c7ed4a6d88cf8407483f393fd9b0a2ee
-      size: 27133
+      md5: 4d765704c0723a9cc076fe29da258fc9
+      size: 44193
     - path: artifacts/data/meta_val.csv
       hash: md5
-      md5: 023828d4997dfb4a0b6a96477d223e37
-      size: 9078
+      md5: ba6763fb76254f1f6bc39ae10ea1e629
+      size: 17510
     - path: artifacts/data/y_train.npy
       hash: md5
-      md5: 475c2850ee0b323980910eddaac38115
-      size: 1208
+      md5: 2ad43b6b59d3dc9e48a65594f0708efb
+      size: 1610
     - path: artifacts/data/y_val.npy
       hash: md5
-      md5: dc122a0ebfa6f3e59171f4f1f1063edc
-      size: 488
+      md5: 502f5de82b32b2cd3ae76e387dec9a68
+      size: 689
     - path: src/mlops/model.py
       hash: md5
       md5: 383162277baea41e8df8703a6192a369
@@ -147,7 +149,7 @@ stages:
       params.yaml:
         model:
           name: pad-cnn64
-          version: 1.0.0
+          version: 1.1.0
         train:
           seed: 42
           epochs: 30
@@ -155,55 +157,57 @@ stages:
           learning_rate: 0.001
           early_stopping_patience: 6
           target_bpcer: 0.05
-          include_batches: []
+          include_batches:
+          - batch_01_office
+          - batch_02_lowlight_oled
     outs:
     - path: artifacts/metrics/training_history.json
       hash: md5
-      md5: bb6989bb4cfb88cabac5e82d63adece4
-      size: 2691
+      md5: 20f7d3d644482db0b61e4e370ef9bc03
+      size: 2896
     - path: artifacts/models/model.keras
       hash: md5
-      md5: 521b3f4ce671fd81df823158a6594d08
+      md5: 3f127cafeb4332e6d94ba5d8ec13478f
       size: 110106
     - path: artifacts/models/model_card.json
       hash: md5
-      md5: 897666d8804e41513fb68cdfe5da5848
-      size: 701
+      md5: f978211042c5ef23ba6a2d97085adb58
+      size: 862
   evaluate:
     cmd: python -m src.mlops.evaluate
     deps:
     - path: artifacts/data/X_audit.npy
       hash: md5
-      md5: 83b589b04f96b760f1875b7fe6b98d5c
-      size: 128
+      md5: b70d4e4842658c663f264df1a6e175f0
+      size: 2543744
     - path: artifacts/data/X_test.npy
       hash: md5
       md5: e80476f80d1570519eb78cad7a08c48b
       size: 4423808
     - path: artifacts/data/meta_audit.csv
       hash: md5
-      md5: b4fed520e17abfb156593b715c03447d
-      size: 38
+      md5: 5c9e95435a76e40aa21e7fb018cf44bc
+      size: 8868
     - path: artifacts/data/meta_test.csv
       hash: md5
       md5: ab0bc7dafb17c59e0533a91c3657cdd3
       size: 9068
     - path: artifacts/data/y_audit.npy
       hash: md5
-      md5: c86bc024e4542e4cdf0f7a880c67c804
-      size: 128
+      md5: cda984897134ea3d7eee1b6bf32e1d8a
+      size: 335
     - path: artifacts/data/y_test.npy
       hash: md5
       md5: dc122a0ebfa6f3e59171f4f1f1063edc
       size: 488
     - path: artifacts/models/model.keras
       hash: md5
-      md5: 521b3f4ce671fd81df823158a6594d08
+      md5: 3f127cafeb4332e6d94ba5d8ec13478f
       size: 110106
     - path: artifacts/models/model_card.json
       hash: md5
-      md5: 897666d8804e41513fb68cdfe5da5848
-      size: 701
+      md5: f978211042c5ef23ba6a2d97085adb58
+      size: 862
     - path: src/mlops/evaluate.py
       hash: md5
       md5: c6a5b2fc5569543d5d0299151a3b6110
@@ -215,12 +219,12 @@ stages:
     outs:
     - path: artifacts/metrics/evaluation_metrics.json
       hash: md5
-      md5: bb0fe0d3f7e779673af594abcf93714b
-      size: 2546
+      md5: a39f6d750973bc6e0a224a45e60ba1a0
+      size: 6309
     - path: monitoring/reports/performance_report.html
       hash: md5
-      md5: 7dc9000a1c387750cc9e45890ba6ac3a
-      size: 74110
+      md5: d3ed00585d0204075dc06fd9870adf13
+      size: 75139
   monitor:
     cmd: python -m src.mlops.monitor
     deps:
@@ -230,44 +234,44 @@ stages:
       size: 128
     - path: artifacts/data/X_train.npy
       hash: md5
-      md5: a11595cf50b00b2ab31ae6131d9f2aaa
-      size: 13271168
+      md5: 6302b7e7a49eddbbef39ba5ec7811745
+      size: 18210944
     - path: artifacts/data/X_val.npy
       hash: md5
-      md5: 134b1f0de412f92d62f4a4c7bf275ed0
-      size: 4423808
+      md5: d62b9b3095abee63d95bc02c0b7c7bd4
+      size: 6893696
     - path: artifacts/data/meta_new.csv
       hash: md5
       md5: b4fed520e17abfb156593b715c03447d
       size: 38
     - path: artifacts/data/meta_train.csv
       hash: md5
-      md5: c7ed4a6d88cf8407483f393fd9b0a2ee
-      size: 27133
+      md5: 4d765704c0723a9cc076fe29da258fc9
+      size: 44193
     - path: artifacts/data/y_new.npy
       hash: md5
       md5: c86bc024e4542e4cdf0f7a880c67c804
       size: 128
     - path: artifacts/metrics/evaluation_metrics.json
       hash: md5
-      md5: bb0fe0d3f7e779673af594abcf93714b
-      size: 2546
+      md5: a39f6d750973bc6e0a224a45e60ba1a0
+      size: 6309
     - path: artifacts/models/model.keras
       hash: md5
-      md5: 521b3f4ce671fd81df823158a6594d08
+      md5: 3f127cafeb4332e6d94ba5d8ec13478f
       size: 110106
     - path: artifacts/models/model_card.json
       hash: md5
-      md5: 897666d8804e41513fb68cdfe5da5848
-      size: 701
+      md5: f978211042c5ef23ba6a2d97085adb58
+      size: 862
     - path: artifacts/preprocessing/data_validation.json
       hash: md5
-      md5: aa88821efd6148e0f51dd59e91b9b027
-      size: 166
+      md5: a5bf53c20e06c7f123c730247b737371
+      size: 430
     - path: artifacts/preprocessing/preprocessing.json
       hash: md5
-      md5: d32b63a7b5487541800b4b5eaa516471
-      size: 440
+      md5: 85cb92d092dfc86a8e53e938b676894e
+      size: 497
     - path: src/mlops/monitor.py
       hash: md5
       md5: c469d1d7b851c8f4ba45a3b6e6c5535b
@@ -286,13 +290,13 @@ stages:
     outs:
     - path: artifacts/metrics/monitoring_metrics.json
       hash: md5
-      md5: fce2a7e84e0b48247c6ea33ee42324e3
+      md5: 9ad75a6ca16b1c7e0d3a34f00ed36381
       size: 179
     - path: monitoring/reports/decision.json
       hash: md5
-      md5: 1e694c92092853036328388b654de183
+      md5: 55c5105154a553aab0eb0c4c0aa97fc9
       size: 223
     - path: monitoring/reports/drift_report.json
       hash: md5
-      md5: 85b62f2c45f46c16f309a2f331a6fed1
+      md5: 09d626c164b085a94ebad1d87aa8a79a
       size: 264

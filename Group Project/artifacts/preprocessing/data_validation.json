@@ -4,5 +4,18 @@
     "images": 1800,
     "frozen_test_sha256": "1ab58707b21404c17e2fc309c5f91001ace87b0796031153166c15beb41db2e8"
   },
-  "batches": {}
+  "batches": {
+    "batch_01_office": {
+      "ok": true,
+      "images": 90,
+      "problems": [],
+      "included_in_training": true
+    },
+    "batch_02_lowlight_oled": {
+      "ok": true,
+      "images": 720,
+      "problems": [],
+      "included_in_training": true
+    }
+  }
 }

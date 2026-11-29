@@ -1,0 +1,6 @@
+2026-11-29T17:02:12+00:00 | brightness: PSI=1.506 KS=0.564 p=1.3e-129 ref_mean=126.55 cur_mean=77.90 -> DRIFT
+2026-11-29T17:02:12+00:00 | contrast: PSI=0.854 KS=0.395 p=8.3e-64 ref_mean=27.29 cur_mean=19.36 -> DRIFT
+2026-11-29T17:02:12+00:00 | sharpness: PSI=0.517 KS=0.242 p=2.7e-24 ref_mean=1758.09 cur_mean=1960.34 -> DRIFT
+2026-11-29T17:02:12+00:00 | colour_cast: PSI=0.442 KS=0.179 p=2.1e-13 ref_mean=-17.98 cur_mean=-20.46 -> DRIFT
+2026-11-29T17:02:12+00:00 | saturation: PSI=0.712 KS=0.386 p=5.8e-61 ref_mean=75.40 cur_mean=54.68 -> DRIFT
+2026-11-29T17:02:12+00:00 | live-score PSI (new vs validation) = 1.012

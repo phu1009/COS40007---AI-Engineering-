@@ -8,14 +8,17 @@
     "audit": 0.2,
     "by": "subject"
   },
-  "included_batches": [],
+  "included_batches": [
+    "batch_01_office",
+    "batch_02_lowlight_oled"
+  ],
   "pending_batches": [],
   "quarantined_batches": [],
   "sizes": {
-    "train": 1080,
-    "val": 360,
+    "train": 1482,
+    "val": 561,
     "test": 360,
-    "audit": 0,
+    "audit": 207,
     "new": 0
   }
 }
