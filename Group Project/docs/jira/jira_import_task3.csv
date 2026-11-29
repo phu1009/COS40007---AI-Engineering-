@@ -9,4 +9,4 @@
 307,Subtask,T30 Demo runs: push new data batches and record the results,300,"batch_01_office (no retraining) and batch_02_lowlight_oled (retraining + promotion), manual run.",High,,sprint-S4,owner-M1,group-task-3
 308,Subtask,T31 Record DD9 (Raspberry Pi 3 instead of Pi 5) and update the documentation,300,"Budget does not allow a Pi 5; docs, README, blueprint updated.",Medium,,sprint-S4,owner-M1,group-task-3
 309,Subtask,T32 Group Task 3 report with screenshots,300,Report following the rubric headings; PDF submission.,High,,sprint-S4,owner-M1,group-task-3
-310,Subtask,T33 Review the Task 3 report and rehearse the live demo,300,Second check of the report; rehearse pushing a new batch during the presentation.,Medium,,sprint-S4,owner-M2,group-task-3
+310,Subtask,T33 Review the Task 3 report and rehearse the live demo,300,Second check of the report; rehearse pushing a new batch during the presentation.,Medium,,sprint-S4,owner-M1,group-task-3
