@@ -153,6 +153,10 @@ def cmd_challenger(args):
               "note": "test-set metrics are reported only (never used for promotion); Pi 3 latency of a promoted "
                       "model is checked on the device after release (src/edge/bench.py)"}
     registry = read_json(ART_META / "registry.json", [])
+    if not registry:   # first run: record the champion that was in place before this retraining
+        registry = [{"model_id": champion_card["model_id"], "status": "champion",
+                     "trained_at": champion_card["trained_at"], "included_batches": champion_card["included_batches"],
+                     "test_acer": cp_t["ACER"], "audit_apcer_max": None, "note": "initial model"}]
     if passed:
         for r in registry:
             if r["status"] == "champion":
@@ -164,7 +168,6 @@ def cmd_challenger(args):
         log("training", f"gate PASSED: {challenger_card['model_id']} promoted (champion was {champion_card['model_id']})")
     else:
         snapshot(restore=True)   # rollback: params, dvc.lock, artifacts and reports of the champion
-        registry = read_json(ART_META / "registry.json", [])
         registry.append({"model_id": challenger_card["model_id"], "status": "rejected",
                          "trained_at": challenger_card["trained_at"], "included_batches": include,
                          "test_acer": ch_t["ACER"], "audit_apcer_max": ch_a["APCER_max"] if ch_a else None,
