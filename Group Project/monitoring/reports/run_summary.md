@@ -1,4 +1,4 @@
-## Group 3 – Retrain & Monitor (workflow_dispatch)
+## Group 3 – Retrain & Monitor (schedule)
 
 **Outcome:** no new data – model unchanged
 
@@ -12,4 +12,4 @@
 | Frozen test set | ACER 4.6% |
 | Retraining reasons | none |
 
-Run: https://github.com/phu1009/COS40007---AI-Engineering-/actions/runs/46299890213
+Run: https://github.com/phu1009/COS40007---AI-Engineering-/actions/runs/46395032623
