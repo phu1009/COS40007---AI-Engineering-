@@ -208,6 +208,8 @@ The green LED blinks quickly while an attempt is running.
 | `setup_pi.sh` says the OS is not aarch64, or pip finds no `onnxruntime` | The card has a 32-bit OS. Re-flash with a **64-bit** image (section 2). |
 | `Pi camera not available` | Check the ribbon direction and latch; run `rpicam-hello --list-cameras`; close any other program using the camera (only one can). |
 | `USB camera /dev/video0 could not be opened` | `v4l2-ctl --list-devices`; try `--camera usb:1`. |
+| `camera timeout: no frame for ... s` right after a reboot | Some USB webcams need a few seconds for the first frame; the first read now waits up to 10 s. If it still fails, check `v4l2-ctl -d /dev/video0 --stream-mmap --stream-count=30` and re-plug the webcam. |
+| Webcam unplugged while the app runs | The attempt in progress ends as `TECH_FAILURE` (never `PASS`) and the app re-opens the camera every 3 s. Drill it without touching cables: `python -m src.edge.app --camera mock:fail_after=50`. |
 | Browser cannot open `asl-pi.local:8000` | Use the IP address; laptop and Pi must be on the same network (some university/guest Wi-Fi blocks device-to-device traffic – use a phone hotspot). |
 | Very low FPS, `throttled` not `0x0` | Better power supply, add a heatsink, see the speed settings in section 7. |
 | Always `RETRY – Too dark` / `Image is blurry` | Add light in front of the face; for Camera Module v1/v2 check focus. Thresholds: `min_brightness`, `min_blur_variance` (12 for the team's USB webcam, which gives face sharpness 19–22 indoors; measure yours as in the next row). |
