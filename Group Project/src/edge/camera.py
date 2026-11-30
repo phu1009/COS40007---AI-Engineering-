@@ -9,8 +9,6 @@ import threading
 import time
 from pathlib import Path
 
-import cv2
-
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".bmp"}
 
 
@@ -89,6 +87,8 @@ class USBCameraSource(FrameSource):
         self.cap = None
 
     def open(self):
+        import cv2
+
         self.cap = cv2.VideoCapture(self.index, cv2.CAP_V4L2)
         if not self.cap.isOpened():
             raise CameraError(f"USB camera /dev/video{self.index} could not be opened")
@@ -121,6 +121,9 @@ class VideoFileSource(FrameSource):
         self.cap = None
 
     def open(self):
+        import cv2
+
+        self.cv2 = cv2
         self.cap = cv2.VideoCapture(self.path)
         if not self.cap.isOpened():
             raise CameraError(f"cannot open video {self.path}")
@@ -136,7 +139,7 @@ class VideoFileSource(FrameSource):
             self.next_t = max(self.next_t + self.period, time.monotonic() - self.period)
         ok, frame = self.cap.read()
         if not ok and self.loop:
-            self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            self.cap.set(self.cv2.CAP_PROP_POS_FRAMES, 0)
             ok, frame = self.cap.read()
         if not ok:
             raise StopIteration
@@ -165,6 +168,8 @@ class ImageSource(FrameSource):
             self.i = 0
         f = self.files[self.i]
         self.i += 1
+        import cv2
+
         frame = cv2.imread(str(f))
         if frame is None:
             raise CameraError(f"cannot read image {f}")
@@ -172,56 +177,113 @@ class ImageSource(FrameSource):
         return frame, time.time()
 
 
+class MockSource(FrameSource):
+    """Synthetic camera for tests: grey frames, optional start-up delay, frame period, a failure
+    after N frames (like an unplugged camera) or no frames at all (like a stuck camera)."""
+
+    live = True
+
+    def __init__(self, first_delay_s=0.0, period_s=0.01, fail_after=None, stall=False, size=(480, 640)):
+        self.first_delay_s, self.period_s, self.fail_after, self.stall = first_delay_s, period_s, fail_after, stall
+        self.size, self.count, self.opened = size, 0, False
+
+    def open(self):
+        self.count, self.opened = 0, True
+        return self
+
+    def read(self):
+        import numpy as np
+
+        if not self.opened:
+            raise CameraError("mock camera closed")
+        if self.stall:
+            time.sleep(self.period_s)
+            raise CameraError("mock camera stopped delivering frames")
+        if self.fail_after is not None and self.count >= self.fail_after:
+            raise CameraError("mock camera disconnected")
+        time.sleep(self.first_delay_s if self.count == 0 else self.period_s)
+        self.count += 1
+        return np.full((*self.size, 3), 128, np.uint8), time.time()
+
+    def close(self):
+        self.opened = False
+
+
 class LatestFrameReader(FrameSource):
     """Reads a live camera in a background thread and always hands out the newest frame,
     so slow processing never works on stale, buffered frames."""
 
-    def __init__(self, source, timeout_s=2.0):
-        self.source, self.timeout_s = source, timeout_s
+    def __init__(self, source, timeout_s=2.0, startup_timeout_s=10.0):
+        # A USB webcam can need several seconds for its first frame (seen on the Pi 3 after a reboot),
+        # so the first read waits `startup_timeout_s`; later reads fail after `timeout_s`.
+        self.source, self.timeout_s, self.startup_timeout_s = source, timeout_s, startup_timeout_s
         self.live = source.live
-        self.frame, self.ts, self.seq, self.error = None, 0.0, 0, None
         self.cond = threading.Condition()
+        self.thread = None
+        self._reset()
+
+    def _reset(self):
+        self.frame, self.ts, self.seq, self.last_seq, self.error = None, 0.0, 0, 0, None
         self.running = False
-        self.last_seq = 0
 
     def open(self):
+        self._reset()
         self.source.open()
         self.running = True
-        threading.Thread(target=self._loop, daemon=True).start()
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
         return self
 
     def _loop(self):
-        while self.running:
-            try:
-                frame, ts = self.source.read()
-            except Exception as e:  # keep the error and let read() raise it
+        try:
+            while self.running:
+                try:
+                    frame, ts = self.source.read()
+                except Exception as e:  # keep the error and let read() raise it
+                    with self.cond:
+                        self.error = e
+                        self.cond.notify_all()
+                    return
                 with self.cond:
-                    self.error = e
+                    self.frame, self.ts, self.seq = frame, ts, self.seq + 1
                     self.cond.notify_all()
-                return
-            with self.cond:
-                self.frame, self.ts, self.seq = frame, ts, self.seq + 1
-                self.cond.notify_all()
+        finally:
+            self.source.close()  # released by the thread that uses it, never while a read is running
+
+    @property
+    def failed(self):
+        """True when the reader thread stopped on an error (camera unplugged): re-open to recover."""
+        return self.error is not None
 
     def read(self):
         with self.cond:
-            ok = self.cond.wait_for(lambda: self.seq != self.last_seq or self.error is not None,
-                                    timeout=self.timeout_s)
+            timeout = self.timeout_s if self.seq else self.startup_timeout_s
+            ok = self.cond.wait_for(lambda: self.seq != self.last_seq or self.error is not None, timeout=timeout)
             if self.error is not None:
                 raise self.error if isinstance(self.error, (CameraError, StopIteration)) \
                     else CameraError(str(self.error))
             if not ok:
-                raise CameraError(f"camera timeout: no frame for {self.timeout_s:.1f} s")
+                raise CameraError(f"camera timeout: no frame for {timeout:.1f} s")
             self.last_seq = self.seq
             return self.frame, self.ts
 
-    def close(self):
+    def close(self, wait_s=3.0):
         self.running = False
-        self.source.close()
+        if self.thread is not None and self.thread is not threading.current_thread():
+            self.thread.join(wait_s)  # the thread closes the camera after its current read
+            if self.thread.is_alive():  # read stuck in the driver: release anyway
+                self.source.close()
+        self.thread = None
 
 
 def open_source(spec, width=640, height=480, loop=False, realtime=False):
-    """'picam', 'usb', 'usb:1', a video file, an image or a folder of images."""
+    """'picam', 'usb', 'usb:1', 'mock' / 'mock:fail_after=50' (synthetic camera for failure drills),
+    a video file, an image or a folder of images."""
+    if spec.startswith("mock"):
+        opts = dict(kv.split("=") for kv in spec.split(":", 1)[1].split(",")) if ":" in spec else {}
+        return LatestFrameReader(MockSource(period_s=float(opts.get("period_s", 0.08)),
+                                            fail_after=int(opts["fail_after"]) if "fail_after" in opts else None,
+                                            size=(height, width)))
     if spec == "picam":
         return LatestFrameReader(PiCameraSource(width, height))
     if spec.startswith("usb"):

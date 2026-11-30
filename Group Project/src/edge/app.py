@@ -228,7 +228,7 @@ def p95(values):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--camera", default="picam", help="picam | usb | usb:N | video/image path")
+    ap.add_argument("--camera", default="picam", help="picam | usb | usb:N | mock[:fail_after=N] | video/image path")
     ap.add_argument("--width", type=int, default=None)
     ap.add_argument("--height", type=int, default=None)
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
@@ -257,7 +257,8 @@ def main(argv=None):
             state.attempt_requested = True
 
     gpio = Indicator(args.gpio, on_press=request_attempt)
-    src = open_source(args.camera, width, height, loop=not args.camera.startswith(("picam", "usb")), realtime=True)
+    src = open_source(args.camera, width, height, loop=not args.camera.startswith(("picam", "usb", "mock")),
+                      realtime=True)
     src.open()
     first, _ = src.read()
     pipe.warmup(first)
@@ -279,7 +280,7 @@ def main(argv=None):
     attempt, last, preview = None, None, None
     fps, loop_ms, det_hist, pad_hist = 0.0, [], [], []
     health, health_t, next_auto = system_info.snapshot(), 0.0, time.monotonic() + args.auto_attempt
-    camera_error, frames = None, 0
+    camera_error, frames, next_reopen = None, 0, 0.0
     frame = first
     try:
         while True:
@@ -294,6 +295,14 @@ def main(argv=None):
                 if attempt is not None:
                     attempt.fail(f"camera: {e}")
                 frame = None
+                if getattr(src, "failed", False) and time.monotonic() >= next_reopen:
+                    next_reopen = time.monotonic() + 3  # camera gone: try to re-open it every 3 s
+                    try:
+                        src.close()
+                        src.open()
+                        print(f"[app] camera re-opened after: {e}")
+                    except Exception as e2:
+                        camera_error = f"{e} (re-open failed: {e2})"
             obs, face = D.FrameObservation(D.NO_FACE), None
             if frame is not None:
                 try:
