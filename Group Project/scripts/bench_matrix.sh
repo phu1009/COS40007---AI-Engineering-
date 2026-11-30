@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compare speed settings on the Pi, one benchmark per configuration, then print one table.
-# Sit still in front of the camera while it runs (about 4-6 minutes on a Pi 3).
+# Sit still in front of the camera while it runs (about 5-7 minutes on a Pi 3).
 #   bash scripts/bench_matrix.sh            # USB webcam
 #   bash scripts/bench_matrix.sh picam 100  # camera, frames per configuration
 set -euo pipefail
@@ -13,13 +13,14 @@ run() {  # tag, then any --set/--models options
   echo "== $tag"
   "$PY" -m src.edge.bench --camera "$CAM" --frames "$N" --warmup 10 --tag "$tag" "$@" > /dev/null
 }
-run A-t4                --set runtime.onnx_threads=4 --set runtime.onnx_spinning=true
-run B-t2                --set runtime.onnx_threads=2 --set runtime.onnx_spinning=true
-run C-t2-nospin         --set runtime.onnx_threads=2 --set runtime.onnx_spinning=false
-run D-t2-nospin-cv2     --set runtime.onnx_threads=2 --set runtime.onnx_spinning=false --set runtime.opencv_threads=2
+run A-t4                --set runtime.onnx_threads=4 --set runtime.onnx_spinning=true --models all
+run B-t2                --set runtime.onnx_threads=2 --set runtime.onnx_spinning=true --models all
+run C-t2-nospin         --set runtime.onnx_threads=2 --set runtime.onnx_spinning=false --models all
+run D-t2-nospin-cv2     --set runtime.onnx_threads=2 --set runtime.onnx_spinning=false --set runtime.opencv_threads=2 --models all
 run E-D-det240          --set runtime.onnx_threads=2 --set runtime.onnx_spinning=false --set runtime.opencv_threads=2 \
-                        --set preprocessing.detector_input_width=240
+                        --set preprocessing.detector_input_width=240 --models all
 run F-E-v2only          --set runtime.onnx_threads=2 --set runtime.onnx_spinning=false --set runtime.opencv_threads=2 \
                         --set preprocessing.detector_input_width=240 --models v2
-"$PY" -m src.edge.bench_report --last 6 --md logs/bench_matrix.md
+run G-default           # configs/pad_config.yaml as committed (the configuration the Pi runs)
+"$PY" -m src.edge.bench_report --last 7 --md logs/bench_matrix.md
 echo "power now: $(vcgencmd get_throttled 2>/dev/null || echo n/a)"

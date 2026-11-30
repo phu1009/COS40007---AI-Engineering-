@@ -18,9 +18,17 @@ def load_config(path=DEFAULT_CONFIG):
     return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
+def active_model_files(model_cfg):
+    """PAD model entries that are switched on (`enabled` defaults to true)."""
+    files = [f for f in model_cfg["files"] if f.get("enabled", True)]
+    if not files:
+        raise ValueError("no PAD model is enabled in the config")
+    return files
+
+
 def apply_overrides(cfg, sets=(), models=None):
-    """Return a copy of cfg with `section.key=value` overrides (values parsed as YAML) and,
-    if `models` is given, only the PAD model files whose path contains that text."""
+    """Return a copy of cfg with `section.key=value` overrides (values parsed as YAML) and, if
+    `models` is given, only the PAD models whose path contains that text enabled ('all' = every model)."""
     cfg = copy.deepcopy(cfg)
     for item in sets or ():
         key, sep, value = item.partition("=")
@@ -32,10 +40,10 @@ def apply_overrides(cfg, sets=(), models=None):
             node = node.setdefault(p, {})
         node[parts[-1]] = yaml.safe_load(value)
     if models:
-        kept = [f for f in cfg["model"]["files"] if models in f["path"]]
-        if not kept:
+        if models != "all" and not any(models in f["path"] for f in cfg["model"]["files"]):
             raise ValueError(f"no model file matches '{models}'")
-        cfg["model"]["files"] = kept
+        for f in cfg["model"]["files"]:
+            f["enabled"] = models == "all" or models in f["path"]
     cfg["_overrides"] = list(sets or ()) + ([f"models={models}"] if models else [])
     return cfg
 
@@ -44,4 +52,4 @@ def add_override_args(parser):
     parser.add_argument("--set", action="append", default=[], metavar="SECTION.KEY=VALUE",
                         help="override a config value for this run, e.g. runtime.onnx_threads=2")
     parser.add_argument("--models", default=None, metavar="TEXT",
-                        help="use only the PAD models whose file name contains TEXT, e.g. v2")
+                        help="use only the PAD models whose file name contains TEXT (v2, v1se) or 'all'")

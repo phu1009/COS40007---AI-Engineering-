@@ -5,7 +5,7 @@ import time
 import cv2
 
 from . import decision as D
-from .settings import DEFAULT_CONFIG, ROOT, apply_overrides, load_config  # noqa: F401 (re-exported)
+from .settings import DEFAULT_CONFIG, ROOT, active_model_files, apply_overrides, load_config  # noqa: F401
 from .vision import MiniFASNetPAD, YuNetDetector, check_model_file, check_quality, default_threads, to_training_box
 
 
@@ -27,7 +27,7 @@ class EdgePipeline:
             "onnx_threads": threads, "onnx_spinning": rt.get("onnx_spinning", True),
             "opencv_threads": rt.get("opencv_threads") or cv2.getNumThreads(),
             "detector_input_width": pre.get("detector_input_width", 320),
-            "pad_models": [f["path"].split("/")[-1] for f in cfg["model"]["files"]],
+            "pad_models": [f["path"].split("/")[-1] for f in active_model_files(cfg["model"])],
             "overrides": cfg.get("_overrides", []),
         }
         self.model_version = f'{cfg["model"]["name"]}@{cfg["model"]["version"]}'

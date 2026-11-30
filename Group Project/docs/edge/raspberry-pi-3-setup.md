@@ -155,10 +155,10 @@ To compare speed settings in one go (about 5 minutes, sit still in front of the 
 
 ```bash
 bash scripts/bench_matrix.sh usb            # or: picam
-python -m src.edge.bench_report --last 6    # print the table again later
+python -m src.edge.bench_report --last 7    # print the table again later
 ```
 
-It benchmarks six configurations and prints one table (also saved as `logs/bench_matrix.md`, ready for
+It benchmarks seven configurations (the last one is the committed config) and prints one table (also saved as `logs/bench_matrix.md`, ready for
 the report): ONNX Runtime threads 4 vs 2, idle-thread spinning on/off, OpenCV threads, YuNet input
 width 320 vs 240, and the two-model ensemble vs the V2 model alone. Any setting can also be tried in the
 app or a single benchmark without editing the config, e.g.
@@ -176,6 +176,12 @@ First Pi 3 measurements (01/12/2026, USB webcam, 5 V / 2 A charger with under-vo
 - The webcam delivers 12.9 fps (`v4l2-ctl ... --stream-mmap`), but the app read only 6.4 fps because the
   capture used a single V4L2 buffer; it now uses 4. `total` in the table = processing + waiting for the
   next frame, so with a 12.9-fps camera it cannot go below ~78 ms; compare configurations on `process`.
+- Model choice (config v5): 3 live-face and 3 phone-photo attempts each, good light. V2 alone: PASS
+  0.9997 / 0.9998 / 0.9989, SPOOF 0.0 / 0.0 / 0.0037, attempts ~1.2 s, app 9.9 FPS. Ensemble: PASS
+  0.9989 / 0.9999 / 0.9992, SPOOF 0.0 / 0.0 / 0.0, attempts ~1.55 s, 7.8 FPS. Same decisions, and only V2
+  alone meets PAD ≤ 50 ms per frame, so the Pi 3 runs V2 alone (`enabled: false` on V1SE). Use
+  `--models all` to run the ensemble. Six attempts by one person is a smoke test, not an evaluation:
+  re-check the choice on the team's Pi-camera test set.
 
 ## 8. Start automatically at boot (optional)
 

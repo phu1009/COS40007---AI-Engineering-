@@ -18,7 +18,8 @@ Minivision's own data), not a model trained by Group 3.
 - Input `input`: `1x3x80x80` float32, **BGR**, raw pixel values 0–255 (no scaling, no mean/std).
   The crop is the face box enlarged `crop_scale` times around its centre (Silent-Face `CropImage`).
 - Output `probs`: softmax over 3 classes; index 1 = live (bona fide), 0 and 2 = spoof.
-- `p_live` = mean of index 1 over the two models.
+- `p_live` = mean of index 1 over the enabled models (`enabled` in `configs/pad_config.yaml`; since config v5
+  the Raspberry Pi 3 uses the V2 model only, `--models all` runs both).
 
 ## Re-create the files on a PC
 
