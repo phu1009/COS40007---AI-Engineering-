@@ -128,7 +128,9 @@ class MiniFASNetPAD:
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         self.live_idx = int(model_cfg.get("live_class_index", 1))
         self.models = []
-        for m in model_cfg["files"]:
+        from .settings import active_model_files
+
+        for m in active_model_files(model_cfg):
             path = check_model_file(Path(root) / m["path"], m.get("sha256"))
             sess = ort.InferenceSession(str(path), so, providers=["CPUExecutionProvider"])
             self.models.append((sess, float(m["crop_scale"]), sess.get_inputs()[0].name))

@@ -320,7 +320,8 @@ def main(argv=None):
                 res = attempt.result()
                 res.update({"timestamp": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                             "device_id": socket.gethostname(), "model_version": pipe.model_version,
-                            "config_version": pipe.config_version, "camera": args.camera})
+                            "config_version": pipe.config_version, "camera": args.camera,
+                            "pad_models": pipe.settings["pad_models"], "overrides": pipe.settings["overrides"]})
                 limiter.register(res["decision"])
                 with open(log_path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(res) + "\n")

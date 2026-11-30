@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.edge.settings import apply_overrides, load_config
+from src.edge.settings import active_model_files, apply_overrides, load_config
 
 
 def test_overrides_parse_yaml_values_and_leave_original_untouched():
@@ -16,9 +16,13 @@ def test_overrides_parse_yaml_values_and_leave_original_untouched():
     assert "runtime.onnx_threads=3" in out["_overrides"]
 
 
-def test_model_filter_keeps_matching_files_only():
-    out = apply_overrides(load_config(), models="v2")
-    assert [f["path"] for f in out["model"]["files"]] == ["models/minifasnet_v2_2.7_80x80.onnx"]
+def test_model_selection_by_enabled_flag():
+    names = lambda cfg: [f["path"].split("/")[-1] for f in active_model_files(cfg["model"])]  # noqa: E731
+    assert names(load_config()) == ["minifasnet_v2_2.7_80x80.onnx"]  # Pi 3 default: V2 only
+    assert len(names(apply_overrides(load_config(), models="all"))) == 2
+    assert names(apply_overrides(load_config(), models="v1se")) == ["minifasnet_v1se_4.0_80x80.onnx"]
+    for f in load_config()["model"]["files"]:  # disabled models are still downloaded and checked
+        assert len(f["sha256"]) == 64
 
 
 def test_bad_override_and_unknown_model_are_rejected():
