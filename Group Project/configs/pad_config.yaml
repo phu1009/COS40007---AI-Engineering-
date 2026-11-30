@@ -1,6 +1,6 @@
 # Versioned runtime configuration for the anti-spoofing (PAD) check.
 # Any change here is committed and released with a new config_version.
-config_version: 2
+config_version: 3
 model:
   name: minifasnet-baseline
   version: 0.1.0          # pad-model vMAJOR.MINOR.PATCH
@@ -34,9 +34,11 @@ preprocessing:
   min_face_px: 80
   min_brightness: 40
   max_brightness: 230
-  min_blur_variance: 60
+  min_blur_variance: 12   # tuned 01/12/2026 for the team's USB webcam (Microdia 0c45:6340): face sharpness 19-22 indoors
 runtime:
-  onnx_threads: 4         # Raspberry Pi 3 has 4 cores
+  onnx_threads: 2         # Pi 3 measured 01/12/2026: PAD 54 ms with 2 threads vs 85 ms (1) and 122 ms (4)
+  onnx_spinning: true     # false = idle ONNX threads sleep, leaving CPU to YuNet (compare with bench_matrix.sh)
+  opencv_threads: null    # null = OpenCV default (all cores); set 2 to share cores with ONNX Runtime
   camera_width: 640
   camera_height: 480
 logging:

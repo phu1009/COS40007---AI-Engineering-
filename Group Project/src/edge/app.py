@@ -26,6 +26,7 @@ from . import decision as D
 from . import system_info
 from .camera import CameraError, open_source
 from .pipeline import DEFAULT_CONFIG, ROOT, EdgePipeline, load_config
+from .settings import add_override_args, apply_overrides
 
 COLORS = {D.PASS: (60, 180, 75), D.SPOOF_SUSPECTED: (40, 40, 220), D.RETRY: (0, 165, 255),
           D.TECH_FAILURE: (160, 160, 160)}
@@ -239,9 +240,10 @@ def main(argv=None):
     ap.add_argument("--auto-attempt", type=float, default=0,
                     help="start an attempt every N seconds (unattended demos/tests)")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after N frames (0 = run until Ctrl+C)")
+    add_override_args(ap)
     args = ap.parse_args(argv)
 
-    cfg = load_config(args.config)
+    cfg = apply_overrides(load_config(args.config), args.set, args.models)
     rt = cfg.get("runtime", {})
     width, height = args.width or rt.get("camera_width", 640), args.height or rt.get("camera_height", 480)
     pipe = EdgePipeline(cfg)
@@ -273,7 +275,7 @@ def main(argv=None):
         print("[app] press Enter here (or the web button) to start a login attempt; Ctrl+C to quit")
 
     print(f"[app] camera={args.camera} {width}x{height} model={pipe.model_version} "
-          f"config=v{pipe.config_version} threshold={cfg['decision']['threshold']}")
+          f"config=v{pipe.config_version} threshold={cfg['decision']['threshold']} settings={pipe.settings}")
     attempt, last, preview = None, None, None
     fps, loop_ms, det_hist, pad_hist = 0.0, [], [], []
     health, health_t, next_auto = system_info.snapshot(), 0.0, time.monotonic() + args.auto_attempt

@@ -11,7 +11,7 @@ import os
 import sys
 import urllib.request
 
-from .pipeline import ROOT, load_config
+from .settings import ROOT, load_config
 
 REPO = "https://github.com/phu1009/COS40007---AI-Engineering-"
 FALLBACK = {  # official upstream copy, used if the release is not reachable

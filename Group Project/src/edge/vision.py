@@ -117,12 +117,14 @@ def crop_patch(frame, box, scale, out_size=80):
 class MiniFASNetPAD:
     """Ensemble of MiniFASNet ONNX models; p_live = mean softmax probability of the live class."""
 
-    def __init__(self, model_cfg, root, threads=4):
+    def __init__(self, model_cfg, root, threads=4, spinning=True):
         import onnxruntime as ort
 
         so = ort.SessionOptions()
         so.intra_op_num_threads = threads
         so.inter_op_num_threads = 1
+        if not spinning:  # idle worker threads sleep instead of busy-waiting (frees CPU for YuNet)
+            so.add_session_config_entry("session.intra_op.allow_spinning", "0")
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         self.live_idx = int(model_cfg.get("live_class_index", 1))
         self.models = []
