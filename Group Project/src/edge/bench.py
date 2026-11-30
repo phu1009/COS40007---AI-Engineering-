@@ -4,7 +4,7 @@
     python -m src.edge.bench --camera samples/ --frames 500     # recorded images, no camera
     python -m src.edge.bench --pad-only --frames 1000           # model inference only
 
-Writes logs/bench_<time>.csv (one row per frame) and logs/bench_<time>.json (median, p95,
+Writes logs/bench_<time>_<tag>.csv (one row per frame) and .json (median, p95,
 throughput, CPU temperature, throttling flags, memory) and prints the summary.
 """
 
@@ -20,6 +20,7 @@ import numpy as np
 from . import system_info
 from .camera import open_source
 from .pipeline import DEFAULT_CONFIG, ROOT, EdgePipeline, load_config
+from .settings import add_override_args, apply_overrides
 
 
 def summarise(values):
@@ -40,12 +41,15 @@ def main(argv=None):
     ap.add_argument("--pad-only", action="store_true", help="time the PAD models on a fixed crop only")
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--tag", default="", help="label stored in the summary, e.g. 'pi3-fp32-4threads'")
+    add_override_args(ap)
     args = ap.parse_args(argv)
 
-    cfg = load_config(args.config)
+    cfg = apply_overrides(load_config(args.config), args.set, args.models)
     pipe = EdgePipeline(cfg, threads=args.threads)
     rt = cfg.get("runtime", {})
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    if args.tag:  # keeps runs that finish in the same second apart
+        stamp += "_" + "".join(c if c.isalnum() or c in "-_" else "-" for c in args.tag)
     out_dir = ROOT / "logs"
     out_dir.mkdir(exist_ok=True)
     before = system_info.snapshot()
@@ -89,8 +93,8 @@ def main(argv=None):
     summary = {
         "tag": args.tag, "timestamp": stamp, "camera": None if args.pad_only else args.camera,
         "mode": "pad-only" if args.pad_only else "pipeline", "frames": len(rows),
-        "onnx_threads": args.threads or rt.get("onnx_threads"), "model_version": pipe.model_version,
-        "models": len(pipe.pad.models), "config_version": pipe.config_version,
+        "onnx_threads": pipe.settings["onnx_threads"], "model_version": pipe.model_version,
+        "models": len(pipe.pad.models), "config_version": pipe.config_version, "settings": pipe.settings,
         "latency_ms": {k: summarise([r[k] for r in rows if r.get(k) is not None]) for k in keys},
         "cpu_temp_c": {"start": before["cpu_temp_c"], "end": after["cpu_temp_c"],
                        "max": max([t for t in temps if t is not None], default=None)},

@@ -3,6 +3,7 @@
     python -m src.edge.selftest                    # software + models
     python -m src.edge.selftest --camera picam     # ... and grab frames from the camera
     python -m src.edge.selftest --image a.jpg b.jpg  # score photos (prints p_live per image)
+    python -m src.edge.selftest --camera usb --quality 30   # face size / brightness / sharpness per frame
 """
 
 import argparse
@@ -24,6 +25,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--camera", default=None, help="picam | usb | usb:N")
     ap.add_argument("--image", nargs="*", default=[])
+    ap.add_argument("--quality", type=int, default=0, metavar="N",
+                    help="with --camera: print the quality numbers of N frames (to tune the thresholds)")
     args = ap.parse_args(argv)
     ctx = {}
 
@@ -73,7 +76,8 @@ def main(argv=None):
         for _ in range(10):
             pipe.pad.predict(frame, (220, 140, 200, 200))
         ctx["pipe"] = pipe
-        return f"PAD {(time.perf_counter() - t) * 100:.1f} ms/frame ({len(pipe.pad.models)} models)"
+        return (f"PAD {(time.perf_counter() - t) * 100:.1f} ms/frame ({len(pipe.pad.models)} models, "
+                f"{pipe.settings['onnx_threads']} ONNX threads)")
 
     if args.camera:
         @check(f"Camera '{args.camera}'")
@@ -106,6 +110,21 @@ def main(argv=None):
             verdict = "-" if obs.p_live is None else ("LIVE" if obs.p_live >= thr else "SPOOF")
             score = "" if obs.p_live is None else f" p_live={obs.p_live:.3f}"
             print(f"{path}: {obs.reason}{score} -> {verdict}")
+    if args.quality and args.camera and "pipe" in ctx and not failed:
+        from .camera import open_source
+        from .vision import check_quality
+        q = ctx["cfg"]["preprocessing"]
+        print(f"limits: face_px >= {q['min_face_px']}, brightness {q['min_brightness']}-"
+              f"{q.get('max_brightness', 235)}, sharpness >= {q['min_blur_variance']}")
+        with open_source(args.camera) as src:
+            for i in range(args.quality):
+                frame, _ = src.read()
+                faces = ctx["pipe"].detector.detect(frame)
+                if not faces:
+                    print(f"{i:3d} no face")
+                    continue
+                reason, m = check_quality(frame, faces[0], q)
+                print(f"{i:3d} {reason:15s} " + "  ".join(f"{k}={v:.1f}" for k, v in m.items()))
     print("All checks passed." if not failed else f"{failed} check(s) failed.")
     return 1 if failed else 0
 

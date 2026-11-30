@@ -136,7 +136,7 @@ After 3 failed attempts in a row the check locks for 5 minutes (`retry_limit`, `
 `configs/pad_config.yaml`). Every attempt is appended to `logs/attempts.jsonl` – decision, score, frame
 counts, timings, model and config version, no images. Stop the service with Ctrl+C.
 
-Other options: `--gpio` (LEDs and button, section 9), `--show` (desktop window when a monitor is
+Other options: `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window when a monitor is
 attached; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).
 
 ## 7. Measure latency and resources (for the report)
@@ -146,16 +146,29 @@ python -m src.edge.bench --camera picam --frames 500 --tag pi3-fp32-t4
 python -m src.edge.bench --pad-only --frames 1000 --threads 1 --tag pi3-pad-t1   # repeat with 2, 3, 4
 ```
 
-Sit in front of the camera during the pipeline run. Each run saves `logs/bench_<time>.csv` (every frame)
-and `logs/bench_<time>.json`: median / p95 / mean per stage (capture, detect, quality, PAD, total),
+Sit in front of the camera during the pipeline run. Each run saves `logs/bench_<time>_<tag>.csv` (every
+frame) and a `.json` summary: median / p95 / mean per stage (capture, detect, quality, PAD, total),
 throughput in FPS, CPU temperature, throttling flags, memory. `throttled_end` must be `0x0`; anything
 else means under-voltage or overheating, and the numbers are not valid.
 
-If the Pi 3 is too slow for you, these settings in `configs/pad_config.yaml` trade accuracy for speed
-(re-run the benchmark after each change and report it):
+To compare speed settings in one go (about 5 minutes, sit still in front of the camera):
 
-- `detector_input_width: 240` instead of 320;
-- keep only one entry under `model.files` (the V2 model), which roughly halves PAD time.
+```bash
+bash scripts/bench_matrix.sh usb            # or: picam
+python -m src.edge.bench_report --last 6    # print the table again later
+```
+
+It benchmarks six configurations and prints one table (also saved as `logs/bench_matrix.md`, ready for
+the report): ONNX Runtime threads 4 vs 2, idle-thread spinning on/off, OpenCV threads, YuNet input
+width 320 vs 240, and the two-model ensemble vs the V2 model alone. Any setting can also be tried in the
+app or a single benchmark without editing the config, e.g.
+`--set runtime.onnx_threads=2 --set preprocessing.detector_input_width=240 --models v2`.
+Settings that change the model input or the ensemble can change accuracy: check live / phone / printed
+photo results with the chosen setting before adopting it, then commit it in `configs/pad_config.yaml`
+with a new `config_version`.
+
+First Pi 3 measurements (01/12/2026, USB webcam, 5 V / 2 A charger with under-voltage flagged):
+PAD alone 85 ms with 1 thread, 54 ms with 2 threads, 122 ms with 4 threads, so `onnx_threads` is now 2.
 
 ## 8. Start automatically at boot (optional)
 
@@ -184,7 +197,8 @@ The green LED blinks quickly while an attempt is running.
 | `USB camera /dev/video0 could not be opened` | `v4l2-ctl --list-devices`; try `--camera usb:1`. |
 | Browser cannot open `asl-pi.local:8000` | Use the IP address; laptop and Pi must be on the same network (some university/guest Wi-Fi blocks device-to-device traffic – use a phone hotspot). |
 | Very low FPS, `throttled` not `0x0` | Better power supply, add a heatsink, see the speed settings in section 7. |
-| Always `RETRY – Too dark` / `Image is blurry` | Add light in front of the face; for Camera Module v1/v2 check focus. Thresholds: `min_brightness`, `min_blur_variance`. |
+| Always `RETRY – Too dark` / `Image is blurry` | Add light in front of the face; for Camera Module v1/v2 check focus. Thresholds: `min_brightness`, `min_blur_variance` (12 for the team's USB webcam, which gives face sharpness 19–22 indoors; measure yours as in the next row). |
+| Need the quality numbers your camera gives | Stop the app, sit in front of the camera: `python -m src.edge.selftest --camera usb --quality 30` prints face size, brightness and sharpness per frame next to the limits. |
 | Real faces get `SPOOF_SUSPECTED` | Light from the front, face 40–80 cm away, look straight. The threshold 0.50 is a placeholder (see below). |
 | `model file missing` / `sha256` error | `python -m src.edge.fetch_models`. Without internet, copy the three `.onnx` files into `models/`. |
 | OpenCV older than 4.8 (Raspberry Pi OS Bookworm) | `setup_pi.sh` installs OpenCV 4.10 into `.venv` automatically; re-run it. |
@@ -212,6 +226,8 @@ The green LED blinks quickly while an attempt is running.
 | `src/edge/decision.py` | Attempt aggregation, decision rules, retry limiter (fail closed) |
 | `src/edge/camera.py` | Pi Camera / USB / video / image sources behind one interface |
 | `src/edge/bench.py` | Latency and resource benchmark → CSV + JSON |
+| `src/edge/bench_report.py`, `scripts/bench_matrix.sh` | Speed-settings comparison table for the report |
+| `src/edge/settings.py` | Config loading and `--set` / `--models` overrides |
 | `src/edge/selftest.py` | Installation and camera check |
 | `src/edge/fetch_models.py` | Downloads and verifies the model files |
 | `configs/pad_config.yaml` | Versioned settings: models + sha256, threshold, quality limits, retry limits |
