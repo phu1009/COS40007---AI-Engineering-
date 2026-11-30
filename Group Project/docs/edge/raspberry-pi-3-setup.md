@@ -168,7 +168,14 @@ photo results with the chosen setting before adopting it, then commit it in `con
 with a new `config_version`.
 
 First Pi 3 measurements (01/12/2026, USB webcam, 5 V / 2 A charger with under-voltage flagged):
-PAD alone 85 ms with 1 thread, 54 ms with 2 threads, 122 ms with 4 threads, so `onnx_threads` is now 2.
+
+- PAD alone: 85 ms with 1 ONNX Runtime thread, 54 ms with 2, 122 ms with 4 → `onnx_threads: 2`.
+- Matrix (median / p95 ms): 4 threads detect 172 / 272, PAD 132 / 194; 2 threads with spinning off
+  detect 50 / 51, PAD 58 / 58 → `onnx_spinning: false`. OpenCV limited to 2 threads made YuNet slower
+  (65 ms); 240-px detection saved 8 ms; the V2 model alone halves PAD (29 ms).
+- The webcam delivers 12.9 fps (`v4l2-ctl ... --stream-mmap`), but the app read only 6.4 fps because the
+  capture used a single V4L2 buffer; it now uses 4. `total` in the table = processing + waiting for the
+  next frame, so with a 12.9-fps camera it cannot go below ~78 ms; compare configurations on `process`.
 
 ## 8. Start automatically at boot (optional)
 
