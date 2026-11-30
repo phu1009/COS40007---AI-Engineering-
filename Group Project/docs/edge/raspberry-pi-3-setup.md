@@ -182,6 +182,12 @@ First Pi 3 measurements (01/12/2026, USB webcam, 5 V / 2 A charger with under-vo
   alone meets PAD ≤ 50 ms per frame, so the Pi 3 runs V2 alone (`enabled: false` on V1SE). Use
   `--models all` to run the ensemble. Six attempts by one person is a smoke test, not an evaluation:
   re-check the choice on the team's Pi-camera test set.
+- Second matrix (after the camera fix, process / total median / p95 ms): A 4 threads 267 / 383, 3.7 FPS;
+  B 2 threads 128 / 135; C spinning off 113 / 117; D OpenCV 2 threads 126 / 127; E 240-px detection
+  102 / 104; **F + V2 alone 72 / 73 (total 76 / 80), 12.9 FPS** = the webcam's own rate; G (config v5:
+  320 px, OpenCV default, V2) 83 / 148 with under-voltage during the run. Config v6 = row F:
+  `detector_input_width: 240`, `opencv_threads: 2`. The 5 V / 2 A charger showed under-voltage
+  (`0x50005`) under this load, so re-measure with a 2.5 A supply before quoting final numbers.
 
 ## 8. Start automatically at boot (optional)
 

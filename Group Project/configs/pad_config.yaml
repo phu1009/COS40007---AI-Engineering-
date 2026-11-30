@@ -1,6 +1,6 @@
 # Versioned runtime configuration for the anti-spoofing (PAD) check.
 # Any change here is committed and released with a new config_version.
-config_version: 5
+config_version: 6
 model:
   name: minifasnet-baseline
   version: 0.1.0          # pad-model vMAJOR.MINOR.PATCH
@@ -31,7 +31,7 @@ preprocessing:
   detector_model:
     path: models/face_detection_yunet_2023mar.onnx
     sha256: 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4
-  detector_input_width: 320   # frames are downscaled to this width for detection
+  detector_input_width: 240   # frames are downscaled to this width for detection (Pi 3: 42 ms vs 52 ms at 320)
   detector_score: 0.7
   box_to_training_geometry: [1.17, 0.90, 0.074]   # YuNet box -> RetinaFace-style box (w, h, dy)
   input_size: [80, 80]
@@ -42,7 +42,7 @@ preprocessing:
 runtime:
   onnx_threads: 2         # Pi 3 measured 01/12/2026: PAD 54 ms with 2 threads vs 85 ms (1) and 122 ms (4)
   onnx_spinning: false    # idle ONNX threads sleep: Pi 3 detect 66 -> 50 ms, p95 125 -> 51 ms (bench_matrix 01/12/2026)
-  opencv_threads: null    # OpenCV default (4 on a Pi 3); 2 made YuNet slower (65 ms)
+  opencv_threads: 2       # with 240-px detection and V2 alone the pipeline keeps up with the 12.9-fps webcam (row F)
   camera_width: 640
   camera_height: 480
 logging:
