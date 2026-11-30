@@ -13,8 +13,8 @@ run() {  # tag, then any --set/--models options
   echo "== $tag"
   "$PY" -m src.edge.bench --camera "$CAM" --frames "$N" --warmup 10 --tag "$tag" "$@" > /dev/null
 }
-run A-t4                --set runtime.onnx_threads=4
-run B-t2                --set runtime.onnx_threads=2
+run A-t4                --set runtime.onnx_threads=4 --set runtime.onnx_spinning=true
+run B-t2                --set runtime.onnx_threads=2 --set runtime.onnx_spinning=true
 run C-t2-nospin         --set runtime.onnx_threads=2 --set runtime.onnx_spinning=false
 run D-t2-nospin-cv2     --set runtime.onnx_threads=2 --set runtime.onnx_spinning=false --set runtime.opencv_threads=2
 run E-D-det240          --set runtime.onnx_threads=2 --set runtime.onnx_spinning=false --set runtime.opencv_threads=2 \

@@ -11,7 +11,7 @@ from pathlib import Path
 from .settings import ROOT
 
 COLS = ["tag", "ONNX thr", "spin", "CV thr", "det px", "models", "detect med/p95", "PAD med/p95",
-        "total med/p95", "FPS", "throttled", "max °C"]
+        "process med/p95", "total med/p95", "FPS", "throttled", "max °C"]
 
 
 def fmt(lat, key):
@@ -25,7 +25,7 @@ def row(s):
     return [s.get("tag") or s.get("timestamp", ""), st.get("onnx_threads", s.get("onnx_threads", "-")),
             {True: "on", False: "off"}.get(st.get("onnx_spinning"), "-"), st.get("opencv_threads", "-"),
             st.get("detector_input_width", "-"), s.get("models", "-"), fmt(lat, "detect_ms"),
-            fmt(lat, "pad_ms"), fmt(lat, "total_ms"), s.get("throughput_fps") or "-",
+            fmt(lat, "pad_ms"), fmt(lat, "process_ms"), fmt(lat, "total_ms"), s.get("throughput_fps") or "-",
             s.get("throttled_end") or "-", (s.get("cpu_temp_c") or {}).get("max") or "-"]
 
 
@@ -42,7 +42,8 @@ def main(argv=None):
     widths = [max(len(c), *(len(r[i]) for r in rows)) for i, c in enumerate(COLS)]
     for r in [COLS, ["-" * w for w in widths]] + rows:
         print("  ".join(c.ljust(w) for c, w in zip(r, widths)))
-    print("times in ms (median / p95); 'throttled' must be 0x0 for a valid run")
+    print("times in ms (median / p95); process = detect + quality + PAD; total also waits for the next camera "
+          "frame; 'throttled' must be 0x0 for a valid run")
     if args.md:
         lines = ["| " + " | ".join(COLS) + " |", "|" + "---|" * len(COLS)]
         lines += ["| " + " | ".join(r) + " |" for r in rows]
