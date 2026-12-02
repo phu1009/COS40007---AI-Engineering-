@@ -119,9 +119,31 @@ python -m src.edge.app --camera picam           # Pi Camera Module
 python -m src.edge.app --camera usb             # USB webcam (usb:1 for /dev/video1)
 ```
 
-On your laptop or phone (same Wi-Fi) open **http://asl-pi.local:8000**. You see the live camera with
-the face box, FPS and timings. Click **Start login attempt** (or press Enter in the SSH window) and
-look at the camera for about 2 seconds.
+On your laptop or phone (same Wi-Fi) open **http://asl-pi.local:8000**. Click **Start login attempt**
+(or press Enter in the SSH window) and look at the camera for about 2 seconds.
+
+**Privacy mode (default).** As designed in Group Task 1 (DD1, DD7), the camera switches on only when an
+attempt starts and off again when it ends; frames are processed only during the attempt and no image
+leaves the Pi – the page shows status, hints and the result, not the camera. For development, add
+`--preview`: the camera stays on and the page shows the annotated video (images then travel over the
+network, so do not use it for real logins).
+
+**Signed results.** On first start the Pi creates its own Ed25519 key (`keys/device_ed25519.pem`, readable
+only by its owner, never committed). Every result is signed with it and carries the `session_id` and
+`nonce` the backend sent with the attempt, plus `device_id`, model, config and code version, so the backend
+can reject edited or replayed results. The public key to register with the backend is in
+`keys/device_ed25519.pub.b64` and at `GET /device-key`. API for the backend:
+
+| Call | Answer |
+|---|---|
+| `POST /attempt` with JSON `{"session_id": "...", "nonce": "..."}` | `202 {"attempt_id": ...}`, `409` busy, `423` locked |
+| `GET /result/<attempt_id>` | `200` signed result, `202` still running, `404` unknown |
+| `GET /device-key` | `device_id`, `key_id`, `public_key` (base64), `signature_alg` |
+
+Each result has `decision`, `predicted_class` (`bona_fide` / `attack` / none), `error_code` (`NO_FACE`,
+`TOO_DARK`, ... for RETRY; `CAMERA_UNAVAILABLE`, `CAMERA_ERROR`, `PIPELINE_ERROR` for TECH_FAILURE),
+`score_live`, `threshold`, frame counts, `duration_ms` (from the first frame), `camera_start_ms` and the
+signature fields. `src/edge/signing.py` has `verify(result, public_key)` for the backend.
 
 | Try this | Expected result |
 |---|---|
@@ -130,14 +152,14 @@ look at the camera for about 2 seconds.
 | A printed photo of a face | `SPOOF_SUSPECTED` |
 | Nobody in front / hand over the lens | `RETRY` – "No face found" or "Too dark" |
 | Two people in view | `RETRY` – "More than one face" |
-| Unplug the USB camera during an attempt | `TECH_FAILURE` (never `PASS`) |
+| Unplug the USB camera during an attempt | `TECH_FAILURE` / `CAMERA_ERROR` (never `PASS`) |
+| Start an attempt with the webcam unplugged | `TECH_FAILURE` / `CAMERA_UNAVAILABLE` |
 
 After 3 failed attempts in a row the check locks for 5 minutes (`retry_limit`, `lockout_minutes` in
 `configs/pad_config.yaml`). Every attempt is appended to `logs/attempts.jsonl` – decision, score, frame
 counts, timings, model and config version, no images. Stop the service with Ctrl+C.
 
-Other options: `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window when a monitor is
-attached; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).
+Other options: `--preview` (camera view, development only), `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window on the Pi's own screen; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).
 
 ## 7. Measure latency and resources (for the report)
 
@@ -231,8 +253,9 @@ The green LED blinks quickly while an attempt is running.
 - `threshold: 0.50` is a placeholder. The final value must be chosen on validation data (BPCER ≤ 5 %).
 - The Pi 3 camera and lighting differ from the training data (domain gap): test with the team's own
   live and attack recordings and report the results separately.
-- Not yet implemented (Sprint 3): session nonce from the backend, signed results, HTTPS between Pi and
-  backend. The browser page is a local demo; do not expose port 8000 to the internet.
+- Done on the Pi: privacy mode and signed, nonce-bound results. Not yet implemented (Sprint 3): the
+  backend that issues nonces and verifies results, and HTTPS between Pi and backend. Anyone on the same
+  network can start an attempt, but cannot forge a result; do not expose port 8000 to the internet.
 - Group Task 1 planned a Raspberry Pi 5; the team could not afford one, so the target is now the Pi 3
   (design decision DD9 in `docs/project-documentation.md`). The latency targets are unchanged: report the
   Pi 3 numbers from section 7 against them, including any speed settings you use.
@@ -245,6 +268,7 @@ The green LED blinks quickly while an attempt is running.
 | `src/edge/pipeline.py` | Per-frame pipeline: detect → quality → PAD |
 | `src/edge/vision.py` | YuNet detector, quality checks, Silent-Face crop, MiniFASNet ONNX ensemble |
 | `src/edge/decision.py` | Attempt aggregation, decision rules, retry limiter (fail closed) |
+| `src/edge/signing.py` | Device Ed25519 key, signed results, `verify()` for the backend |
 | `src/edge/camera.py` | Pi Camera / USB / video / image sources behind one interface |
 | `src/edge/bench.py` | Latency and resource benchmark → CSV + JSON |
 | `src/edge/bench_report.py`, `scripts/bench_matrix.sh` | Speed-settings comparison table for the report |

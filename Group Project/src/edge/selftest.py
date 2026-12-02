@@ -79,6 +79,15 @@ def main(argv=None):
         return (f"PAD {(time.perf_counter() - t) * 100:.1f} ms/frame ({len(pipe.pad.models)} models, "
                 f"{pipe.settings['onnx_threads']} ONNX threads)")
 
+    @check("Device signing key (Ed25519)")
+    def _key():
+        from .pipeline import ROOT
+        from .signing import DeviceSigner, verify
+        signer = DeviceSigner(ROOT / "keys")
+        signed = signer.sign({"decision": "PASS", "nonce": "selftest"})
+        assert verify(signed, signer.public_b64), "signature does not verify"
+        return f"key_id {signer.key_id} (keys/device_ed25519.pub.b64)"
+
     if args.camera:
         @check(f"Camera '{args.camera}'")
         def _cam():
