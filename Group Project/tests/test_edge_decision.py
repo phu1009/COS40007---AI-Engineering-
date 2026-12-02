@@ -91,3 +91,19 @@ def test_config_lists_versioned_model_files():
         assert m["path"].startswith("models/") and len(m["sha256"]) == 64
     for m in CFG["model"]["files"]:
         assert m["crop_scale"] > 1
+
+
+def test_results_carry_predicted_class_and_error_code():
+    assert run([obs(p=0.9)] * 20).result()["predicted_class"] == "bona_fide"
+    r = run([obs(p=0.1)] * 20).result()
+    assert r["predicted_class"] == "attack" and r["error_code"] is None
+    a = run([obs(p=0.9)] * 3)
+    a.fail("camera: unplugged", D.CAMERA_ERROR)
+    r = a.result()
+    assert r["decision"] == D.TECH_FAILURE and r["error_code"] == D.CAMERA_ERROR and r["predicted_class"] is None
+    clock = FakeClock()
+    b = D.Attempt(CFG, clock=clock, attempt_id="fixed-id")
+    b.add(obs(D.TOO_DARK))
+    clock.t = 99
+    r = b.result()
+    assert r["attempt_id"] == "fixed-id" and r["error_code"] == D.TOO_DARK

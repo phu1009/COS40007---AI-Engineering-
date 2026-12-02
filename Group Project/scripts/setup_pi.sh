@@ -17,7 +17,7 @@ fi
 
 echo "== 2/5 Installing system packages (apt) - this takes a few minutes on a Pi 3"
 sudo apt-get update
-sudo apt-get install -y python3-venv python3-numpy python3-opencv python3-yaml v4l-utils curl
+sudo apt-get install -y python3-venv python3-numpy python3-opencv python3-yaml python3-cryptography v4l-utils curl
 sudo apt-get install -y --no-install-recommends python3-picamera2 \
   || echo "WARN: python3-picamera2 not installed - USB webcams still work"
 sudo apt-get install -y python3-gpiozero || echo "WARN: gpiozero not installed - LEDs disabled"

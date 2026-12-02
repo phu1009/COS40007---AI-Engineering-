@@ -24,6 +24,13 @@ TOO_DARK = "TOO_DARK"
 TOO_BRIGHT = "TOO_BRIGHT"
 BLURRY = "BLURRY"
 
+PREDICTED_CLASS = {PASS: "bona_fide", SPOOF_SUSPECTED: "attack"}  # RETRY / TECH_FAILURE: no class
+
+# Technical error codes (TECH_FAILURE); RETRY uses the frame reasons above as its error_code.
+CAMERA_UNAVAILABLE = "CAMERA_UNAVAILABLE"
+CAMERA_ERROR = "CAMERA_ERROR"
+PIPELINE_ERROR = "PIPELINE_ERROR"
+
 USER_HINTS = {
     NO_FACE: "No face found - look straight at the camera.",
     MULTIPLE_FACES: "More than one face - only one person in front of the camera.",
@@ -66,7 +73,7 @@ def decide(observations, threshold, min_valid, aggregation="median", error=None)
 class Attempt:
     """Collects frames for one login attempt."""
 
-    def __init__(self, cfg, clock=time.monotonic):
+    def __init__(self, cfg, clock=time.monotonic, attempt_id=None):
         d = cfg["decision"]
         self.threshold = float(d["threshold"])
         self.frames_needed = int(d["frames_per_attempt"])
@@ -75,9 +82,10 @@ class Attempt:
         self.timeout_s = float(d["attempt_timeout_s"])
         self.clock = clock
         self.started = clock()
-        self.attempt_id = uuid.uuid4().hex[:12]
+        self.attempt_id = attempt_id or uuid.uuid4().hex[:12]
         self.observations = []
         self.error = None
+        self.error_code = None
 
     @property
     def valid_frames(self):
@@ -86,8 +94,10 @@ class Attempt:
     def add(self, obs):
         self.observations.append(obs)
 
-    def fail(self, error):
-        self.error = error
+    def fail(self, error, code="TECH_ERROR"):
+        """Technical failure (camera, model, ...): the attempt ends as TECH_FAILURE."""
+        if self.error is None:
+            self.error, self.error_code = error, code
 
     def done(self):
         return (self.error is not None or self.valid_frames >= self.frames_needed
@@ -108,6 +118,8 @@ class Attempt:
         return {
             "attempt_id": self.attempt_id,
             "decision": dec.status,
+            "predicted_class": PREDICTED_CLASS.get(dec.status),
+            "error_code": self.error_code if dec.status == TECH_FAILURE else (dec.reason if dec.status == RETRY else None),
             "score_live": None if dec.score is None else round(dec.score, 4),
             "threshold": self.threshold,
             "reason": dec.reason,
