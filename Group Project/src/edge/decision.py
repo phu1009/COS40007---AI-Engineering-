@@ -5,6 +5,7 @@ then returns one of four outcomes. Any technical error fails closed: it can neve
 """
 
 import statistics
+import threading
 import time
 import uuid
 from collections import Counter
@@ -23,6 +24,7 @@ FACE_TOO_SMALL = "FACE_TOO_SMALL"
 TOO_DARK = "TOO_DARK"
 TOO_BRIGHT = "TOO_BRIGHT"
 BLURRY = "BLURRY"
+FACE_NOT_FRONTAL = "FACE_NOT_FRONTAL"  # registration only: head turned or tilted
 
 PREDICTED_CLASS = {PASS: "bona_fide", SPOOF_SUSPECTED: "attack"}  # RETRY / TECH_FAILURE: no class
 
@@ -38,6 +40,7 @@ USER_HINTS = {
     TOO_DARK: "Too dark - add light in front of your face.",
     TOO_BRIGHT: "Too bright - avoid strong light behind or on the camera.",
     BLURRY: "Image is blurry - hold still.",
+    FACE_NOT_FRONTAL: "Look straight at the camera, head upright.",
 }
 
 
@@ -117,6 +120,8 @@ class Attempt:
                 stages.setdefault(k, []).append(v)
         return {
             "attempt_id": self.attempt_id,
+            "purpose": "login",   # identity.IdentityService.finish() sets enroll / adds "identity"
+            "identity": None,
             "decision": dec.status,
             "predicted_class": PREDICTED_CLASS.get(dec.status),
             "error_code": self.error_code if dec.status == TECH_FAILURE else (dec.reason if dec.status == RETRY else None),
@@ -155,3 +160,33 @@ class RetryLimiter:
         if self.failures >= self.retry_limit:
             self.locked_until = self.clock() + self.lockout_s
             self.failures = 0
+
+
+class LockoutBook:
+    """One RetryLimiter per claimed user (1:1 login) plus one for the device (liveness-only and 1:N
+    logins), so failed attempts against one account do not lock every other registered user out."""
+
+    DEVICE = "_device"
+
+    def __init__(self, retry_limit, lockout_minutes, clock=time.monotonic, max_keys=1000):
+        self.args = (retry_limit, lockout_minutes, clock)
+        self.max_keys = max_keys
+        self.limiters = {}
+        self.lock = threading.Lock()
+
+    def _get(self, key):
+        key = key or self.DEVICE
+        if key not in self.limiters:
+            if len(self.limiters) >= self.max_keys:  # forget users that are not locked
+                for k in [k for k, v in self.limiters.items() if v.locked_for() == 0 and v.failures == 0]:
+                    del self.limiters[k]
+            self.limiters[key] = RetryLimiter(*self.args)
+        return self.limiters[key]
+
+    def locked_for(self, key=None):
+        with self.lock:
+            return self._get(key).locked_for()
+
+    def register(self, key, status):
+        with self.lock:
+            self._get(key).register(status)

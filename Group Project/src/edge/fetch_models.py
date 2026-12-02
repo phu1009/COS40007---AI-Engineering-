@@ -14,9 +14,12 @@ import urllib.request
 from .settings import ROOT, load_config
 
 REPO = "https://github.com/phu1009/COS40007---AI-Engineering-"
-FALLBACK = {  # official upstream copy, used if the release is not reachable
-    "face_detection_yunet_2023mar.onnx":
-        "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+FALLBACK = {  # official upstream copies, used if the release is not reachable
+    "face_detection_yunet_2023mar.onnx": [
+        "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"],
+    "face_recognition_sface_2021dec.onnx": [
+        "https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+        "https://huggingface.co/opencv/face_recognition_sface/resolve/main/face_recognition_sface_2021dec.onnx"],
 }
 
 
@@ -33,6 +36,8 @@ def main():
     cfg = load_config()
     base = os.environ.get("MODELS_BASE_URL", f"{REPO}/releases/download/pad-model-v{cfg['model']['version']}")
     files = list(cfg["model"]["files"]) + [cfg["preprocessing"]["detector_model"]]
+    if cfg.get("recognition", {}).get("enabled"):
+        files.append(cfg["recognition"]["model"])
     failed = 0
     for f in files:
         dest = ROOT / f["path"]
@@ -40,7 +45,7 @@ def main():
         if dest.is_file() and sha256_bytes(dest.read_bytes()) == f["sha256"]:
             print(f"[ OK ] {dest.name} already present")
             continue
-        urls = [f"{base}/{dest.name}"] + ([FALLBACK[dest.name]] if dest.name in FALLBACK else [])
+        urls = [f"{base}/{dest.name}"] + FALLBACK.get(dest.name, [])
         for url in urls:
             try:
                 data = download(url)
@@ -51,7 +56,7 @@ def main():
                 print(f"[....] {dest.name}: sha256 mismatch from {url}")
                 continue
             dest.write_bytes(data)
-            print(f"[ OK ] {dest.name} ({len(data) / 1e6:.2f} MB)")
+            print(f"[ OK ] {dest.name} ({len(data) / 1e6:.2f} MB) from {url}")
             break
         else:
             failed += 1

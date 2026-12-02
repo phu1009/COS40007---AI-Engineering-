@@ -60,6 +60,8 @@ def main(argv=None):
         from .vision import check_model_file
         cfg = load_config()
         files = [cfg["preprocessing"]["detector_model"]] + list(cfg["model"]["files"])
+        if cfg.get("recognition", {}).get("enabled"):
+            files.append(cfg["recognition"]["model"])
         for f in files:
             check_model_file(ROOT / f["path"], f.get("sha256"))
         ctx["cfg"] = cfg
@@ -87,6 +89,22 @@ def main(argv=None):
         signed = signer.sign({"decision": "PASS", "nonce": "selftest"})
         assert verify(signed, signer.public_b64), "signature does not verify"
         return f"key_id {signer.key_id} (keys/device_ed25519.pub.b64)"
+
+    @check("Face recognition (SFace) + user store")
+    def _recog():
+        import numpy as np
+        if not ctx["cfg"].get("recognition", {}).get("enabled"):
+            return "disabled in the config (liveness-only)"
+        from .identity import create_service
+        svc = create_service(ctx["cfg"])
+        crop = np.full((112, 112, 3), 128, np.uint8)
+        svc.embedder.embed([crop])
+        t = time.perf_counter()
+        for _ in range(5):
+            svc.embedder.embed([crop])
+        ms = (time.perf_counter() - t) * 200
+        return (f"embedding {ms:.0f} ms/face, {svc.store.count_users()} user(s) in "
+                f"{svc.store.db_path.name}, template key {svc.store.cipher.key_id}")
 
     if args.camera:
         @check(f"Camera '{args.camera}'")
