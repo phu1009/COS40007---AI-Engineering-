@@ -1,6 +1,6 @@
 # Versioned runtime configuration for the anti-spoofing (PAD) check.
 # Any change here is committed and released with a new config_version.
-config_version: 6
+config_version: 7
 model:
   name: minifasnet-baseline
   version: 0.1.0          # pad-model vMAJOR.MINOR.PATCH
@@ -45,6 +45,30 @@ runtime:
   opencv_threads: 2       # with 240-px detection and V2 alone the pipeline keeps up with the 12.9-fps webcam (row F)
   camera_width: 640
   camera_height: 480
+recognition:              # who is it? - runs only after the liveness check passed (src/edge/identity.py)
+  enabled: true           # false = liveness-only service, /register switched off
+  model:
+    name: sface-2021dec   # OpenCV Zoo SFace, Apache-2.0, 112x112 -> 128-d, LFW 99.60 %
+    path: models/face_recognition_sface_2021dec.onnx
+    sha256: 0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79
+  match_threshold: 0.363  # cosine; official SFace LFW operating point - to recalibrate on the team's
+                          # own genuine/impostor pairs (target FMR <= 0.1 %) before any real use
+  identify_margin: 0.05   # 1:N only: best user must beat the runner-up by this much
+  samples: 3              # frames embedded per login (only frames that scored live, sharpest first)
+  min_samples: 2
+  min_consistency: 0.5    # every pair of embedded frames must match (cosine): same person throughout
+enrollment:               # POST /register (registration of a user's face)
+  samples: 5              # frames averaged into one template
+  min_samples: 3
+  frames_per_attempt: 15
+  attempt_timeout_s: 8
+  min_face_px: 100        # stricter than login: closer, frontal faces give better templates
+  max_yaw: 0.25           # nose offset from the eye midpoint, in eye distances (~25 deg)
+  max_roll_deg: 25       # in-plane tilt is undone by the alignment; only extreme tilt hurts the landmarks
+  max_templates_per_user: 5   # 'add' mode: e.g. with / without glasses, other lighting
+  consent_version: consent-v1 # text shown on the register page; stored with each user
+  store: userdata/users.db    # SQLite, git-ignored; templates AES-256-GCM encrypted
+  key_file: keys/template_key.bin  # created on first run, mode 600, never leaves the Pi
 logging:
   store_face_images: false
   attempts_log: logs/attempts.jsonl

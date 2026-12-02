@@ -161,6 +161,12 @@ counts, timings, model and config version, no images. Stop the service with Ctrl
 
 Other options: `--preview` (camera view, development only), `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window on the Pi's own screen; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).
 
+**Registered users (config v7).** The page also has *Register a face* and a *User ID* field for login, so
+the Pi checks *who* is there as well as *whether* the face is live: `PASS` then needs both. Run
+`python -m src.edge.fetch_models` once to get the SFace model, then see
+[`user-registration.md`](user-registration.md) for the rules, the API, the data files and how to delete a
+user (`python -m src.edge.users list | delete USER_ID`). An empty User ID keeps the liveness-only check.
+
 ## 7. Measure latency and resources (for the report)
 
 ```bash
@@ -245,6 +251,10 @@ The green LED blinks quickly while an attempt is running.
 | Real faces get `SPOOF_SUSPECTED` | Light from the front, face 40–80 cm away, look straight. The threshold 0.50 is a placeholder (see below). |
 | `model file missing` / `sha256` error | `python -m src.edge.fetch_models`. Without internet, copy the three `.onnx` files into `models/`. |
 | OpenCV older than 4.8 (Raspberry Pi OS Bookworm) | `setup_pi.sh` installs OpenCV 4.10 into `.venv` automatically; re-run it. |
+| `[users] face recognition OFF (model file missing ...)` | `python -m src.edge.fetch_models` (downloads `face_recognition_sface_2021dec.onnx`, 36.9 MB). Login without a User ID still works. |
+| Registration keeps saying `FACE_NOT_FRONTAL` / `FACE_TOO_SMALL` | Registration is stricter than login: face at least 100 px wide (about 50 cm away), look straight at the camera. |
+| A registered person gets `NO_MATCH` | Register again with `mode: add` in the light where they log in (glasses on/off too); if it keeps happening, the 0.363 threshold needs calibrating (see `user-registration.md`). |
+| `... is not the key these templates were encrypted with` | `keys/template_key.bin` was replaced or lost. Restore it from the backup made together with `userdata/users.db`, or delete `userdata/` and register everyone again. |
 
 ## 11. Current limits (state these in the report)
 
@@ -256,6 +266,8 @@ The green LED blinks quickly while an attempt is running.
 - Done on the Pi: privacy mode and signed, nonce-bound results. Not yet implemented (Sprint 3): the
   backend that issues nonces and verifies results, and HTTPS between Pi and backend. Anyone on the same
   network can start an attempt, but cannot forge a result; do not expose port 8000 to the internet.
+- Face recognition (config v7) uses the pre-trained SFace model with its LFW threshold 0.363; it has not
+  been calibrated on the team's own faces yet, and 1:N identification is meant for small groups only.
 - Group Task 1 planned a Raspberry Pi 5; the team could not afford one, so the target is now the Pi 3
   (design decision DD9 in `docs/project-documentation.md`). The latency targets are unchanged: report the
   Pi 3 numbers from section 7 against them, including any speed settings you use.
@@ -269,6 +281,10 @@ The green LED blinks quickly while an attempt is running.
 | `src/edge/vision.py` | YuNet detector, quality checks, Silent-Face crop, MiniFASNet ONNX ensemble |
 | `src/edge/decision.py` | Attempt aggregation, decision rules, retry limiter (fail closed) |
 | `src/edge/signing.py` | Device Ed25519 key, signed results, `verify()` for the backend |
+| `src/edge/identity.py` | Registration and login by user (1:1 / 1:N) after the liveness decision |
+| `src/edge/recognition.py` | Face alignment, SFace embeddings, matching, head pose |
+| `src/edge/users.py` | Encrypted user store (SQLite + AES-256-GCM) and the `users` command line |
+| `docs/edge/user-registration.md` | Registration design, data files, privacy, test results, next steps |
 | `src/edge/camera.py` | Pi Camera / USB / video / image sources behind one interface |
 | `src/edge/bench.py` | Latency and resource benchmark → CSV + JSON |
 | `src/edge/bench_report.py`, `scripts/bench_matrix.sh` | Speed-settings comparison table for the report |
@@ -280,3 +296,4 @@ The green LED blinks quickly while an attempt is running.
 | `tools/export_minifasnet_onnx.py` | PyTorch → ONNX export (run on a PC) |
 | `scripts/setup_pi.sh`, `scripts/install_service.sh` | One-time install; autostart with systemd |
 | `tests/test_edge_decision.py` | CI tests for the decision rules |
+| `tests/test_edge_identity.py` | CI tests for registration, matching, the encrypted store and per-user lockout |

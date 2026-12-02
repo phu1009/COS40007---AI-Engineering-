@@ -18,7 +18,7 @@ def sha256(path):
 def check_model_file(path, expected_sha):
     path = Path(path)
     if not path.is_file():
-        raise FileNotFoundError(f"model file missing: {path} (run scripts/download_models.sh)")
+        raise FileNotFoundError(f"model file missing: {path} (run python -m src.edge.fetch_models)")
     if expected_sha and sha256(path) != expected_sha:
         raise ValueError(f"model file {path.name} does not match its sha256 in the config")
     return path
@@ -82,6 +82,14 @@ def check_quality(frame, face, q):
     if m["sharpness"] < q["min_blur_variance"]:
         return D.BLURRY, m
     return D.OK, m
+
+
+def check_pose(face, max_yaw, max_roll_deg):
+    from .recognition import head_pose
+
+    yaw, roll = head_pose(face.landmarks)
+    ok = abs(yaw) <= max_yaw and abs(roll) <= max_roll_deg
+    return (D.OK if ok else D.FACE_NOT_FRONTAL), {"yaw": round(yaw, 3), "roll_deg": round(roll, 1)}
 
 
 def to_training_box(box, adapt):
