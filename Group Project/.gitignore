@@ -18,3 +18,5 @@ mlruns/
 /logs/
 /keys/
 /userdata/
+# official logo: copied to the Pi only (registered trademark, public repo)
+src/edge/web/static/brand/logo.*
