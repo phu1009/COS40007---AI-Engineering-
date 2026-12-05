@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Face check</title>
+<style>
+:root{
+  --paper:#E9EEEA; --sheet:#F7F9F6; --field:#FFFFFF; --ink:#172530; --ink-2:#55656B; --rule:#C5CFC9;
+  --signal:#3D3F9E; --signal-hover:#30327F; --signal-soft:#B9BBF2;
+  --pass:#17804A; --fail:#B42318; --retry:#A15C00; --tech:#55656B;
+  --lens:#172530; --lens-ink:#F2F5F3; --lens-ink-2:#AEBBC0;
+  --pass-l:#63D69D; --fail-l:#FF8E80; --retry-l:#F4B85A; --tech-l:#AEBBC0;
+  --display:"Bahnschrift","DIN Alternate","D-DIN","Barlow","Segoe UI Variable Display",system-ui,sans-serif;
+  --text:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{background:var(--paper);color:var(--ink);font:16px/1.5 var(--text);-webkit-text-size-adjust:100%}
+body{margin:0}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+[hidden]{display:none!important}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  max-width:1200px;margin:0 auto;padding:20px 32px 0}
+.top h1{margin:0;font:600 21px/1.2 var(--display);letter-spacing:.01em}
+.top .where{margin:2px 0 0;color:var(--ink-2);font-size:14px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 12px;border:1px solid var(--rule);
+  border-radius:999px;background:var(--sheet);font:500 14px/1.4 var(--display);font-variant-numeric:tabular-nums}
+.pill i{width:9px;height:9px;border-radius:50%;background:var(--pass)}
+.pill[data-s=busy] i{background:var(--signal)}
+.pill[data-s=locked] i{background:var(--retry)}
+.pill[data-s=error] i{background:var(--fail)}
+
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 384px;gap:32px;align-items:start;
+  max-width:1200px;margin:0 auto;padding:20px 32px 40px}
+
+/* the lens window: the one dark, bold element on the page */
+.lens{position:relative;width:min(100%,calc((100vh - 116px) * 4 / 3));min-width:min(100%,480px);margin:0 auto;
+  aspect-ratio:4/3;container-type:inline-size;background:var(--lens);border-radius:20px;overflow:hidden}
+.lens::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 3px var(--rim,transparent);transition:box-shadow .3s}
+.lens img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lens svg{position:absolute;inset:0;width:100%;height:100%}
+.lens .bracket{fill:none;stroke:var(--lens-ink-2);stroke-width:2;stroke-linecap:round;opacity:.6}
+.lens .oval{fill:none;stroke:var(--lens-ink-2);stroke-width:1.5;stroke-dasharray:4 6;transition:opacity .3s}
+.lens[data-state=running] .oval,.lens[data-state=matching] .oval{stroke-dasharray:none;opacity:.5}
+.lens[data-state=result] .oval,.lens[data-state=locked] .oval{opacity:0}
+.tick{stroke:rgba(242,245,243,.16);stroke-width:4;stroke-linecap:round;transition:stroke .15s}
+.tick.on{stroke:var(--tick,var(--signal-soft))}
+.lens .middle{position:absolute;inset:0 0 20% 0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;padding:0 10%;text-align:center;color:var(--lens-ink)}
+.lens .count{font:600 48px/1 var(--display);font-size:clamp(32px,8.5cqw,60px);font-variant-numeric:tabular-nums}
+.lens .count small{font-size:.36em;color:var(--lens-ink-2);font-weight:500}
+.lens .state{font:500 16px/1.3 var(--display);color:var(--lens-ink-2)}
+.lens .verdict{font:600 40px/1.05 var(--display);font-size:clamp(24px,6cqw,48px);color:var(--verdict,var(--lens-ink))}
+.lens .sub{max-width:34ch;font-size:clamp(14px,2.3cqw,16px);color:var(--lens-ink)}
+.lens .caption{position:absolute;left:0;right:0;bottom:0;margin:0;padding:0 24px 4.5%;text-align:center;
+  font-size:clamp(12px,2.1cqw,14px);line-height:1.35;color:var(--lens-ink-2)}
+.lens.image .middle>*{background:rgba(23,37,48,.78);padding:2px 12px;border-radius:6px}
+.lens.image .bracket,.lens.image .oval,.lens.image .caption{display:none}
+.lens.image[data-state=idle] .tick{display:none}
+.lens.image .middle:empty{display:none}
+.reveal{animation:reveal .35s ease-out both}
+@keyframes reveal{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+
+/* last check */
+.check{margin-top:24px;padding:0 4px}
+.check h2,.desk h2,.device h2{margin:0;font:600 16px/1.3 var(--display)}
+.check .when{color:var(--ink-2);font-size:14px;margin-left:8px;font-weight:400;font-family:var(--text)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px;margin:12px 0 0}
+.facts div{min-width:0}
+.facts dt{color:var(--ink-2);font-size:14px}
+.facts dd{margin:0;font:500 21px/1.3 var(--display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.facts dd small{font-size:14px;color:var(--ink-2);font-weight:400}
+.facts .code{font-size:16px}
+.empty{color:var(--ink-2);margin:8px 0 0}
+
+/* the desk: what the person does */
+.desk{background:var(--sheet);border:1px solid var(--rule);border-radius:12px}
+.tabs{display:flex;border-bottom:1px solid var(--rule);padding:0 8px}
+.tabs button{flex:1;border:0;background:none;padding:14px 8px 12px;cursor:pointer;color:var(--ink-2);
+  font:500 16px/1.2 var(--display);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--signal)}
+.tabs .n{font-variant-numeric:tabular-nums;color:var(--ink-2);font-weight:400}
+.panel{padding:22px 24px 24px}
+.field{display:block;margin:0 0 16px}
+.field>span:first-child{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.field input{width:100%;height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:8px;background:var(--field)}
+.field input:focus-visible{outline:2px solid var(--signal);outline-offset:0;border-color:var(--signal)}
+.help{display:block;color:var(--ink-2);font-size:14px;margin-top:6px}
+.primary,.secondary{display:block;width:100%;min-height:48px;border-radius:8px;cursor:pointer;font:600 16px/1.2 var(--display)}
+.primary{border:0;background:var(--signal);color:#fff}
+.primary:hover:not(:disabled){background:var(--signal-hover)}
+.secondary{margin-top:10px;background:transparent;border:1px solid var(--signal);color:var(--signal)}
+.primary:disabled,.secondary:disabled{background:#DDE3DF;border-color:#DDE3DF;color:#7D8A8E;cursor:not-allowed}
+.msg{min-height:1.5em;margin:10px 0 0;font-size:14px;color:var(--ink-2)}
+.msg:empty{min-height:0;margin:0}
+.msg.bad{color:var(--fail)}
+.msg.good{color:var(--pass)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0 0 16px;padding:0;border:0}
+.choice legend{font-weight:600;font-size:14px;margin-bottom:6px;padding:0}
+.choice label{position:relative;display:block;padding:10px 12px;border:1px solid var(--rule);background:var(--field);
+  cursor:pointer;font-size:14px;text-align:center}
+.choice label:first-of-type{border-radius:8px 0 0 8px}
+.choice label:last-of-type{border-radius:0 8px 8px 0;border-left:0}
+.choice input{position:absolute;opacity:0}
+.choice label:has(input:checked){background:var(--signal);border-color:var(--signal);color:#fff}
+.choice label:has(input:focus-visible){outline:2px solid var(--signal);outline-offset:2px}
+.consent{display:flex;gap:12px;align-items:flex-start;margin:0 0 18px;padding:12px 14px;border:1px solid var(--rule);
+  border-radius:8px;background:var(--field);font-size:14px;line-height:1.5;cursor:pointer}
+.consent input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--signal)}
+.people{list-style:none;margin:12px 0 0;padding:0}
+.people li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;padding:12px 0;
+  border-top:1px solid var(--rule)}
+.people li:last-child{border-bottom:1px solid var(--rule)}
+.people b{font:600 16px/1.3 var(--display);overflow-wrap:anywhere}
+.people .meta{grid-column:1/-1;color:var(--ink-2);font-size:14px}
+.del{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--rule);border-radius:8px;background:var(--field);
+  cursor:pointer;font-size:14px;color:var(--ink)}
+.del.sure{background:var(--fail);border-color:var(--fail);color:#fff}
+
+/* this device */
+.device{max-width:1200px;margin:0 auto;padding:0 32px 32px}
+.device .row{display:flex;flex-wrap:wrap;gap:10px 32px;margin-top:10px;padding-top:12px;border-top:1px solid var(--rule)}
+.device div{font-size:14px}
+.device dt{color:var(--ink-2)}
+.device dd{margin:0;font:500 16px/1.3 var(--display);font-variant-numeric:tabular-nums}
+.device .warn dd{color:var(--retry)}
+
+@media (max-width:900px){
+  .layout{grid-template-columns:1fr;padding:16px 16px 32px;gap:24px}
+  .top{padding:16px 16px 0}.device{padding:0 16px 24px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div><h1>Face check</h1><p class="where" id="where">Raspberry Pi edge device</p></div>
+  <div class="pill" id="pill" data-s="ready" role="status"><i></i><span id="pillText">Ready</span></div>
+</header>
+
+<main class="layout">
+  <section aria-label="Camera">
+    <div class="lens" id="lens" data-state="idle">
+      <img id="cam" alt="Live camera preview" hidden>
+      <svg viewBox="0 0 400 300" aria-hidden="true">
+        <path class="bracket" d="M18 46V18H46M354 18H382V46M382 254V282H354M46 282H18V254"/>
+        <ellipse class="oval" cx="200" cy="120" rx="66" ry="84"/>
+        <g id="ticks"></g>
+      </svg>
+      <div class="middle" id="middle" aria-live="polite"></div>
+      <p class="caption" id="caption">No image leaves this device.</p>
+    </div>
+  </section>
+
+  <div class="side">
+  <section class="desk" aria-label="Actions">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-login" aria-controls="p-login" aria-selected="true">Log in</button>
+      <button role="tab" id="t-register" aria-controls="p-register" aria-selected="false" tabindex="-1">Register</button>
+      <button role="tab" id="t-people" aria-controls="p-people" aria-selected="false" tabindex="-1">People <span class="n" id="nPeople"></span></button>
+    </div>
+
+    <div class="panel" id="tokRow" hidden style="padding-bottom:0">
+      <label class="field"><span>Admin token</span>
+        <input id="tok" type="password" autocomplete="off">
+        <span class="help">This device asks for a token before people can be added, listed or deleted.</span></label>
+    </div>
+
+    <form class="panel" id="p-login" role="tabpanel" aria-labelledby="t-login">
+      <label class="field"><span>User ID</span>
+        <input id="uid" autocomplete="off" spellcheck="false" placeholder="e.g. s105027282">
+        <span class="help" id="uidHelp">Leave empty to check liveness only.</span></label>
+      <button class="primary" id="go" type="submit">Start check</button>
+      <button class="secondary" id="who" type="button" aria-describedby="whoHelp">Identify me</button>
+      <span class="help" id="whoHelp" hidden>Identify needs at least one registered person.</span>
+      <p class="msg" id="loginMsg" aria-live="polite"></p>
+    </form>
+
+    <form class="panel" id="p-register" role="tabpanel" aria-labelledby="t-register" hidden>
+      <fieldset class="choice"><legend>Who are you registering?</legend>
+        <label><input type="radio" name="mode" value="new" checked>New person</label>
+        <label><input type="radio" name="mode" value="add">Existing person</label>
+      </fieldset>
+      <label class="field"><span>User ID</span>
+        <input id="ruid" autocomplete="off" spellcheck="false" placeholder="e.g. s105027282">
+        <span class="help" id="ruidHelp">3 to 32 letters, digits, dots, dashes or underscores.</span></label>
+      <label class="field" id="nameField"><span>Name</span>
+        <input id="rname" autocomplete="off" maxlength="64" placeholder="Shown in the people list"></label>
+      <label class="consent"><input type="checkbox" id="rcons">
+        <span>I agree that this device makes a face template from my live camera frames and keeps it, encrypted,
+        on this device only, to recognise me when I log in. No photo is kept. I can have it deleted at any time.</span></label>
+      <button class="primary" id="reg" type="submit">Register face</button>
+      <p class="msg" id="regMsg" aria-live="polite"></p>
+    </form>
+
+    <div class="panel" id="p-people" role="tabpanel" aria-labelledby="t-people" hidden>
+      <h2 id="peopleTitle">Registered people</h2>
+      <ul class="people" id="people"></ul>
+      <p class="msg" id="peopleMsg" aria-live="polite"></p>
+    </div>
+  </section>
+  <section class="check" id="check">
+      <h2>Last check<span class="when" id="when"></span></h2>
+      <p class="empty" id="noCheck">No check yet. Start one from the panel.</p>
+      <dl class="facts" id="facts" hidden></dl>
+  </section>
+  </div>
+</main>
+
+<footer class="device" aria-label="This device">
+  <h2>This device</h2>
+  <dl class="row" id="device"></dl>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v, d) => v == null || v === '' ? '–' : Number(v).toFixed(d);
+const VERDICT = {
+  PASS: ['Passed', 'pass'], ENROLLED: ['Registered', 'pass'],
+  SPOOF_SUSPECTED: ['Spoof suspected', 'fail'], NO_MATCH: ['Not recognised', 'fail'],
+  DUPLICATE: ['Already registered', 'fail'], IDENTITY_MISMATCH: ['Different person', 'fail'],
+  RETRY: ['Try again', 'retry'], TECH_FAILURE: ['Technical failure', 'tech'],
+};
+const TONE = {pass: ['--pass-l', '--pass'], fail: ['--fail-l', '--fail'], retry: ['--retry-l', '--retry'], tech: ['--tech-l', '--tech']};
+let S = {}, tab = 'login', lastSeen = undefined, shownAt = 0, ticksN = 0, usersSeen = -1, people = [];
+
+async function call(method, url, body) {
+  const r = await fetch(url, {method, headers: {'Content-Type': 'application/json', 'X-Admin-Token': $('tok').value},
+                              body: body ? JSON.stringify(body) : undefined});
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  return [r, j];
+}
+function say(id, text, tone) { const el = $(id); el.textContent = text || ''; el.className = 'msg' + (tone ? ' ' + tone : ''); }
+
+/* tabs */
+function showTab(name) {
+  tab = name;
+  for (const t of ['login', 'register', 'people']) {
+    const b = $('t-' + t), on = t === name;
+    b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('p-' + t).hidden = !on;
+  }
+  $('tokRow').hidden = !(S.admin_token_required && name !== 'login');
+  if (name === 'people') loadPeople();
+}
+document.querySelectorAll('[role=tab]').forEach((b, i, all) => {
+  b.onclick = () => showTab(b.id.slice(2));
+  b.onkeydown = e => {
+    const k = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (!k) return;
+    const next = all[(i + k + all.length) % all.length]; next.focus(); showTab(next.id.slice(2));
+  };
+});
+
+/* actions */
+$('p-login').onsubmit = async e => {
+  e.preventDefault();
+  const u = $('uid').value.trim();
+  const [r, j] = await call('POST', '/attempt', u ? {user_id: u} : {});
+  say('loginMsg', r.ok ? 'Look into the camera and hold still.' : j.message, r.ok ? '' : 'bad');
+};
+$('who').onclick = async () => {
+  const [r, j] = await call('POST', '/attempt', {identify: true});
+  say('loginMsg', r.ok ? 'Look into the camera and hold still.' : j.message, r.ok ? '' : 'bad');
+};
+const mode = () => document.querySelector('input[name=mode]:checked').value;
+document.querySelectorAll('input[name=mode]').forEach(x => x.onchange = () => {
+  const add = mode() === 'add';
+  $('nameField').hidden = add;
+  $('ruidHelp').textContent = add ? 'Adds another sample, for example with glasses. The face must match this person.'
+                                  : '3 to 32 letters, digits, dots, dashes or underscores.';
+  $('reg').textContent = add ? 'Add face sample' : 'Register face';
+});
+$('p-register').onsubmit = async e => {
+  e.preventDefault();
+  if (!$('rcons').checked) return say('regMsg', 'Tick the consent box to register a face.', 'bad');
+  const [r, j] = await call('POST', '/register', {user_id: $('ruid').value.trim(), display_name: $('rname').value.trim(),
+                                                  consent: true, mode: mode()});
+  say('regMsg', r.ok ? 'Look straight into the camera and hold still.' : j.message, r.ok ? '' : 'bad');
+};
+
+/* people */
+const day = iso => iso ? new Date(iso).toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}) : null;
+async function loadPeople() {
+  if (!S.recognition) { $('people').innerHTML = ''; return say('peopleMsg', 'Face recognition is off on this device.'); }
+  const [r, j] = await call('GET', '/users');
+  if (!r.ok) { $('people').innerHTML = ''; return say('peopleMsg', j.message, 'bad'); }
+  people = j.users;
+  $('peopleTitle').textContent = people.length === 1 ? '1 registered person' : `${people.length} registered people`;
+  say('peopleMsg', people.length ? '' : 'No one is registered yet. Use Register to add the first person.');
+  $('people').innerHTML = people.map(u => `<li><b>${esc(u.display_name)}</b>
+    <button class="del" type="button" data-u="${esc(u.user_id)}" aria-label="Delete ${esc(u.display_name)}">Delete</button>
+    <span class="meta">${esc(u.user_id)}, ${u.templates} ${u.templates === 1 ? 'sample' : 'samples'}</span>
+    <span class="meta">Registered ${esc(day(u.created_at))}, ${u.last_login_at ? 'last login ' + esc(day(u.last_login_at)) : 'not logged in yet'}</span></li>`).join('');
+  document.querySelectorAll('.del').forEach(b => b.onclick = async () => {
+    if (!b.classList.contains('sure')) {
+      document.querySelectorAll('.del.sure').forEach(o => { o.classList.remove('sure'); o.textContent = 'Delete'; });
+      b.classList.add('sure'); b.textContent = 'Confirm delete'; return;
+    }
+    const [r2, j2] = await call('DELETE', '/users/' + encodeURIComponent(b.dataset.u));
+    say('peopleMsg', r2.ok ? `Deleted ${b.dataset.u} and their face samples.` : j2.message, r2.ok ? 'good' : 'bad');
+    usersSeen = -1;
+  });
+}
+
+/* the lens */
+let ticksKey = '';
+function drawTicks(n, wide) {
+  if (`${n}${wide}` === ticksKey) return;
+  ticksKey = `${n}${wide}`; ticksN = n;
+  const cx = 200, cy = 120, rx = wide ? 128 : 66, ry = wide ? 88 : 84, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + i * 2 * Math.PI / n, c = Math.cos(a), s = Math.sin(a);
+    let nx = c / rx, ny = s / ry; const l = Math.hypot(nx, ny); nx /= l; ny /= l;
+    const x = cx + rx * c, y = cy + ry * s;
+    out.push(`<line class="tick" x1="${(x + nx * 10).toFixed(1)}" y1="${(y + ny * 10).toFixed(1)}" x2="${(x + nx * 20).toFixed(1)}" y2="${(y + ny * 20).toFixed(1)}"/>`);
+  }
+  $('ticks').innerHTML = out.join('');
+}
+function lightTicks(k) { [...$('ticks').children].forEach((t, i) => t.classList.toggle('on', i < k)); }
+function subline(r) {
+  const id = r.identity || {}, who = id.user_id || id.claimed_user;
+  switch (r.decision) {
+    case 'PASS': return who ? `${who}, face match ${fmt(id.score, 3)}` : `Live face, score ${fmt(r.score_live, 2)}`;
+    case 'ENROLLED': return `${id.user_id} can now log in with this face`;
+    case 'SPOOF_SUSPECTED': return `Live score ${fmt(r.score_live, 2)} is below ${fmt(r.threshold, 2)}`;
+    case 'NO_MATCH': return id.claimed_user ? `This face does not match ${id.claimed_user}` : 'This face matches no registered person';
+    case 'TECH_FAILURE': return r.reason || 'The check stopped';
+    default: return r.hint || r.reason || '';
+  }
+}
+const clock = s => `${Math.floor(s / 60)}:${String(Math.ceil(s % 60) % 60).padStart(2, '0')}`;
+function renderLens(s) {
+  const lens = $('lens'), r = s.last_result, mid = $('middle');
+  let state = 'idle', html = '', caption = 'No image leaves this device.', rim = '', tick = '';
+  if (s.preview) caption = 'Preview mode: the camera image is sent to this browser.';
+  if (lastSeen === undefined) lastSeen = r ? r.attempt_id : null;  // first poll: an old result is not news
+  else if (r && r.attempt_id !== lastSeen) {
+    shownAt = Date.now(); lastSeen = r.attempt_id;
+    if (r.purpose !== 'enroll') say('loginMsg', '');
+  }
+  if (s.attempt_running) {
+    const matching = s.hint === 'Matching face...';
+    state = matching ? 'matching' : 'running';
+    drawTicks(s.attempt_needed || 12, false); lightTicks(matching ? ticksN : s.attempt_valid);
+    html = matching ? '<div class="state">Matching face</div>'
+      : `<div class="count">${s.attempt_valid}<small> / ${s.attempt_needed}</small></div>
+         <div class="state">${s.purpose === 'enroll' ? 'Registering' : 'Checking'}</div>`;
+    caption = matching ? 'Comparing with registered faces.' : (s.hint || 'Look into the camera.');
+  } else if (s.locked_for_s > 0) {
+    state = 'locked'; rim = 'var(--retry)'; drawTicks(12, true); lightTicks(0);
+    html = `<div class="verdict" style="--verdict:var(--retry-l)">Locked</div><div class="sub">Too many failed checks. Try again in ${clock(s.locked_for_s)}.</div>`;
+  } else if (r && shownAt && Date.now() - shownAt < 20000) {
+    const [word, tone] = VERDICT[r.decision] || [r.decision, 'tech'];
+    state = 'result'; rim = `var(${TONE[tone][1]})`; tick = `var(${TONE[tone][0]})`;
+    html = `<div class="verdict reveal" style="--verdict:var(${TONE[tone][0]})">${esc(word)}</div><div class="sub">${esc(subline(r))}</div>`;
+    drawTicks(ticksN || 12, true); lightTicks(ticksN);
+  } else {
+    drawTicks(12, false); lightTicks(0);
+    html = s.camera_error ? '<div class="state">Camera problem</div>' : s.preview ? '' : '<div class="state">Camera off</div>';
+    if (s.camera_error) caption = s.camera_error;
+    else if (!s.preview) caption = 'The camera turns on only during a check. No image leaves this device.';
+  }
+  if (lens.dataset.state !== state || mid.dataset.key !== html) { mid.innerHTML = html; mid.dataset.key = html; }
+  lens.dataset.state = state;
+  lens.style.setProperty('--rim', rim || 'transparent');
+  lens.style.setProperty('--tick', tick || 'var(--signal-soft)');
+  $('caption').textContent = caption;
+  if (s.preview && !$('cam').src) { $('cam').src = '/stream.mjpg'; $('cam').hidden = false; lens.classList.add('image'); }
+}
+
+/* last check facts */
+function renderFacts(r) {
+  $('noCheck').hidden = !!r; $('facts').hidden = !r; if (!r) return;
+  const id = r.identity || {}, t = r.timestamp ? new Date(r.timestamp).toLocaleTimeString('en-AU', {hour: '2-digit', minute: '2-digit', second: '2-digit'}) : '';
+  $('when').textContent = t ? `at ${t}` : '';
+  const f = [
+    ['Decision', `<span class="code">${esc(r.decision)}</span>`],
+    ['Live score', `${fmt(r.score_live, 2)} <small>min ${fmt(r.threshold, 2)}</small>`],
+    ['Frames', `${r.frames_valid}<small> / ${r.frames_captured} used</small>`],
+    ['Time', `${Math.round(r.duration_ms)}<small> ms</small>`],
+  ];
+  if (r.identity) f.push(
+    ['Person', esc(id.user_id || id.claimed_user || 'none')],
+    ['Face match', id.score == null ? '–' : `${fmt(id.score, 3)} <small>min ${fmt(id.threshold, 3)}</small>`],
+    ['Samples', id.samples == null ? '–' : `${id.samples}${id.embed_ms != null ? `<small> in ${Math.round(id.embed_ms)} ms</small>` : ''}`],
+  );
+  f.push(['Signed', r.signature ? `<span title="Device key ${esc(r.key_id)}">Ed25519</span>` : 'No']);
+  const html = f.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  if ($('facts').dataset.key !== r.attempt_id) { $('facts').innerHTML = html; $('facts').dataset.key = r.attempt_id; }
+}
+
+/* header, buttons, device */
+function renderChrome(s) {
+  const busy = s.attempt_running || s.locked_for_s > 0;
+  const pill = $('pill');
+  pill.dataset.s = s.attempt_running ? 'busy' : s.locked_for_s > 0 ? 'locked' : s.camera_error ? 'error' : 'ready';
+  $('pillText').textContent = s.attempt_running ? (s.purpose === 'enroll' ? 'Registering' : 'Checking')
+    : s.locked_for_s > 0 ? `Locked ${clock(s.locked_for_s)}` : s.camera_error ? 'Camera problem' : 'Ready';
+  $('go').disabled = busy; $('reg').disabled = busy || !s.recognition;
+  $('who').disabled = busy || !s.recognition || !s.users;
+  $('uidHelp').textContent = !s.recognition ? 'Face recognition is off, so this device checks liveness only.'
+    : 'Leave empty to check liveness only.';
+  $('whoHelp').hidden = !(s.recognition && !s.users);
+  $('who').title = s.users ? `Compare your face with all ${s.users} registered people` : '';
+  $('nPeople').textContent = s.recognition ? s.users : '';
+  if (!s.recognition && tab === 'register') say('regMsg', 'Face recognition is off: ' + (s.recognition_error || 'disabled in the config'), 'bad');
+  $('tokRow').hidden = !(s.admin_token_required && tab !== 'login');
+  const thr = s.throttled, power = thr == null ? '–' : thr === '0x0' ? 'OK' : `Warning ${thr}`;
+  const d = [
+    ['Frame rate', `${fmt(s.fps, 1)} fps`], ['Face detection', `${fmt(s.detect_ms, 0)} ms`],
+    ['Liveness model', `${fmt(s.pad_ms, 0)} ms`], ['CPU', s.cpu_temp_c == null ? '–' : `${fmt(s.cpu_temp_c, 0)} °C`],
+    ['Power', power, thr && thr !== '0x0'], ['Camera', s.camera_on ? 'On' : 'Off'],
+    ['Mode', s.preview ? 'Preview' : 'Privacy'], ['Liveness', esc(s.model_version)],
+    ['Recognition', s.recognition ? esc(s.recognition_model) : 'Off'], ['Config', `v${esc(s.config_version)}`],
+  ];
+  $('device').innerHTML = d.map(([k, v, w]) => `<div${w ? ' class="warn"' : ''}><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+}
+
+async function poll() {
+  try {
+    S = await (await fetch('/status')).json();
+    renderChrome(S); renderLens(S); renderFacts(S.last_result);
+    const r = S.last_result;
+    if (r && r.purpose === 'enroll' && shownAt && r.attempt_id === lastSeen && $('regMsg').dataset.for !== r.attempt_id) {
+      $('regMsg').dataset.for = r.attempt_id;
+      say('regMsg', r.decision === 'ENROLLED' ? `Registered ${r.identity.user_id}.` : (r.hint || r.reason || r.decision),
+          r.decision === 'ENROLLED' ? 'good' : 'bad');
+    }
+    if (S.users !== usersSeen) { usersSeen = S.users; if (tab === 'people') loadPeople(); }
+  } catch (e) {
+    $('pill').dataset.s = 'error'; $('pillText').textContent = 'Device not reachable';
+  }
+  setTimeout(poll, 500);
+}
+fetch('/device-key').then(r => r.json()).then(k => { if (k.device_id) $('where').textContent = `Device ${k.device_id}`; }).catch(() => {});
+poll();
+</script>
+</body>
+</html>

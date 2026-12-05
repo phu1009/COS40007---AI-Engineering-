@@ -119,7 +119,7 @@ python -m src.edge.app --camera picam           # Pi Camera Module
 python -m src.edge.app --camera usb             # USB webcam (usb:1 for /dev/video1)
 ```
 
-On your laptop or phone (same Wi-Fi) open **http://asl-pi.local:8000**. Click **Start login attempt**
+On your laptop or phone (same Wi-Fi) open **http://asl-pi.local:8000**. Click **Start check**
 (or press Enter in the SSH window) and look at the camera for about 2 seconds.
 
 **Privacy mode (default).** As designed in Group Task 1 (DD1, DD7), the camera switches on only when an
@@ -161,7 +161,7 @@ counts, timings, model and config version, no images. Stop the service with Ctrl
 
 Other options: `--preview` (camera view, development only), `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window on the Pi's own screen; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).
 
-**Registered users (config v7).** The page also has *Register a face* and a *User ID* field for login, so
+**Registered users (config v7).** The page also has a *Register* tab and a *User ID* field for login, so
 the Pi checks *who* is there as well as *whether* the face is live: `PASS` then needs both. Run
 `python -m src.edge.fetch_models` once to get the SFace model, then see
 [`user-registration.md`](user-registration.md) for the rules, the API, the data files and how to delete a
@@ -277,6 +277,7 @@ The green LED blinks quickly while an attempt is running.
 | Path | Purpose |
 |---|---|
 | `src/edge/app.py` | The service: camera loop, login attempts, browser view, GPIO, attempt log |
+| `src/edge/web/index.html` | The browser page (one file, no external fonts or scripts): camera window with frame counter and result, Log in / Register / People tabs, device status |
 | `src/edge/pipeline.py` | Per-frame pipeline: detect → quality → PAD |
 | `src/edge/vision.py` | YuNet detector, quality checks, Silent-Face crop, MiniFASNet ONNX ensemble |
 | `src/edge/decision.py` | Attempt aggregation, decision rules, retry limiter (fail closed) |

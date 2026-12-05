@@ -85,7 +85,7 @@ no – that needs cancelable biometrics or homomorphic matching, listed under ne
 
 ```bash
 python -m src.edge.fetch_models        # adds face_recognition_sface_2021dec.onnx (36.9 MB, sha256 checked)
-python -m src.edge.app --camera usb    # page: Login (user ID / Identify me), Register a face, Registered users
+python -m src.edge.app --camera usb    # page tabs: Log in (User ID / Identify me), Register, People
 python -m src.edge.users list          # also: show USER_ID, delete USER_ID, events -n 30
 ASL_ADMIN_TOKEN=some-secret python -m src.edge.app --camera usb   # /register, /users, DELETE need the token
 ```

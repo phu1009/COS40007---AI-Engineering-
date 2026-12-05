@@ -48,6 +48,7 @@ import time
 import uuid
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -111,89 +112,9 @@ class SharedState:
             self.active_id = None
 
 
-PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Liveness check - Group 3</title>
-<style>
-body{margin:0;font-family:system-ui,sans-serif;background:#101418;color:#e8eaed}
-header{padding:12px 20px;background:#1b2128;font-weight:600}
-main{display:flex;flex-wrap:wrap;gap:20px;padding:20px}
-img{max-width:100%;width:640px;border-radius:8px;background:#000}
-aside{flex:1;min-width:260px;max-width:400px}
-button{width:100%;padding:12px;font-size:16px;border:0;border-radius:8px;background:#2f6fde;color:#fff;cursor:pointer;margin-top:6px}
-button.alt{background:#3a4654}button:disabled{background:#555}button.del{width:auto;padding:4px 10px;font-size:13px;margin:0;background:#7a2f2f}
-input,select{width:100%;box-sizing:border-box;padding:9px;margin-top:6px;border-radius:6px;border:1px solid #3a4654;background:#101418;color:#e8eaed;font-size:15px}
-label.c{display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:13px;line-height:1.4}label.c input{width:auto;margin-top:2px}
-.card{background:#1b2128;border-radius:8px;padding:14px;margin-top:14px;font-size:14px;line-height:1.6}
-h3{margin:0 0 4px;font-size:15px}.big{font-size:24px;font-weight:700}.muted{color:#9aa3ad;font-size:13px}
-.PASS,.ENROLLED{color:#4cc36b}.SPOOF_SUSPECTED,.NO_MATCH,.DUPLICATE,.IDENTITY_MISMATCH{color:#ff5a5a}.RETRY{color:#ffa630}.TECH_FAILURE{color:#aaa}
-td{padding:2px 8px 2px 0}
-</style></head><body>
-<header>Group 3 &middot; Anti-Spoofing Login &middot; Raspberry Pi edge node</header>
-<main><div id="view"><img id="cam" alt="camera" style="display:none">
-<div class="card" id="privacy" style="width:600px;max-width:100%;box-sizing:border-box;text-align:center;padding:60px 14px">
-Camera is off until you start an attempt.<br>No image leaves this device.</div>
-<div class="card" id="stats" style="width:600px;max-width:100%;box-sizing:border-box"></div></div>
-<aside><div class="card" style="margin-top:0"><h3>Login</h3>
-<input id="uid" placeholder="User ID (empty = liveness check only)" autocomplete="off">
-<button id="go">Start login attempt</button><button id="who" class="alt">Identify me (1:N)</button></div>
-<div class="card" id="result">No attempt yet.</div>
-<div class="card"><h3>Register a face</h3>
-<input id="ruid" placeholder="User ID, e.g. s105027282" autocomplete="off"><input id="rname" placeholder="Display name">
-<select id="rmode"><option value="new">New user</option><option value="add">Add a sample to an existing user</option></select>
-<label class="c"><input type="checkbox" id="rcons"><span id="ctext">I agree that this device creates a face template from
-my live camera frames and stores it, encrypted, on this device only, to recognise me at login. No photo is kept.
-I can have it deleted at any time.</span></label>
-<input id="tok" type="password" placeholder="Admin token" style="display:none">
-<button id="reg">Register face</button><div id="rmsg" class="muted"></div></div>
-<div class="card"><h3>Registered users</h3><div id="users" class="muted">-</div></div></aside></main>
-<script>
-const $=id=>document.getElementById(id);
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let usersSeen=-1, lastId=null;
-async function call(method,url,body){const r=await fetch(url,{method,headers:{'Content-Type':'application/json',
-  'X-Admin-Token':$('tok').value},body:body?JSON.stringify(body):undefined});
-  let j={};try{j=await r.json()}catch(e){} return [r,j];}
-$('go').onclick=async()=>{const u=$('uid').value.trim();const [r,j]=await call('POST','/attempt',u?{user_id:u}:{});
-  if(!r.ok) $('result').textContent=j.message;};
-$('who').onclick=async()=>{const [r,j]=await call('POST','/attempt',{identify:true}); if(!r.ok) $('result').textContent=j.message;};
-$('reg').onclick=async()=>{const [r,j]=await call('POST','/register',{user_id:$('ruid').value.trim(),
-  display_name:$('rname').value.trim(),consent:$('rcons').checked,mode:$('rmode').value});
-  $('rmsg').textContent=r.ok?'Look straight at the camera and hold still...':j.message;};
-async function loadUsers(){const [r,j]=await call('GET','/users');
-  if(!r.ok){$('users').textContent=j.message||'-';return;}
-  $('users').innerHTML=j.users.length?'<table>'+j.users.map(u=>`<tr><td>${esc(u.user_id)}</td><td>${esc(u.display_name)}</td>
-   <td>${u.templates} tpl</td><td><button class="del" data-u="${esc(u.user_id)}">delete</button></td></tr>`).join('')+'</table>':'No registered users.';
-  document.querySelectorAll('.del').forEach(b=>b.onclick=async()=>{if(b.textContent!=='sure?'){b.textContent='sure?';return;}
-   const [r2,j2]=await call('DELETE','/users/'+encodeURIComponent(b.dataset.u)); if(!r2.ok) $('users').textContent=j2.message; usersSeen=-1;});}
-function row(k,v){return `<tr><td>${k}</td><td>${v??'-'}</td></tr>`}
-function idRows(id){if(!id) return ''; return row('identity',esc(id.mode))+row('user',esc(id.user_id||id.claimed_user))+
-  row('match score',id.score==null?null:`${id.score} (&ge; ${id.threshold})`)+row('samples',id.samples)+row('embed',id.embed_ms==null?null:id.embed_ms+' ms');}
-async function poll(){try{const s=await (await fetch('/status')).json(); const r=s.last_result;
- if(s.preview&&!$('cam').src){$('cam').src='/stream.mjpg';$('cam').style.display='';$('privacy').style.display='none';}
- if(!s.preview) $('privacy').innerHTML=s.camera_on?'Camera on &ndash; checking your face.<br>No image leaves this device.':
-   'Camera is off until you start an attempt.<br>No image leaves this device.';
- $('tok').style.display=s.admin_token_required?'':'none';
- const busy=s.attempt_running||s.locked_for_s>0;
- $('go').disabled=busy;$('who').disabled=busy||!s.recognition||!s.users;$('reg').disabled=busy||!s.recognition;
- $('go').textContent=s.locked_for_s>0?`Locked (${Math.ceil(s.locked_for_s)} s)`:
-   (s.attempt_running?`${s.purpose==='enroll'?'Registering':'Checking'}... ${s.attempt_valid}/${s.attempt_needed}`:'Start login attempt');
- if(!s.recognition) $('rmsg').textContent='Face recognition is off: '+(s.recognition_error||'disabled in the config');
- if(s.attempt_running) $('result').innerHTML=`<div class="big">${s.purpose==='enroll'?'Registering':'Checking'}...</div>${esc(s.hint)}`;
- else if(r) $('result').innerHTML=`<div class="big ${r.decision}">${r.decision}</div><table>`+
-   row('score (live)',r.score_live)+row('threshold',r.threshold)+row('valid frames',`${r.frames_valid}/${r.frames_captured}`)+
-   idRows(r.identity)+row('reason',esc(r.reason))+row('hint',esc(r.hint))+row('attempt time',r.duration_ms+' ms')+row('attempt id',r.attempt_id)+
-   row('signed',r.signature?'Ed25519 '+r.key_id:'-')+'</table>';
- if(r&&r.attempt_id!==lastId){lastId=r.attempt_id; if(r.purpose==='enroll') $('rmsg').textContent=r.decision==='ENROLLED'?
-   `Registered ${r.identity.user_id}.`:(r.hint||r.reason||r.decision); usersSeen=-1;}
- if(s.users!==usersSeen){usersSeen=s.users; loadUsers();}
- $('stats').innerHTML='<table>'+row('FPS',s.fps)+row('detect ms',s.detect_ms)+row('PAD ms',s.pad_ms)+
-   row('CPU temp',s.cpu_temp_c==null?'-':s.cpu_temp_c+' &deg;C')+row('throttled',s.throttled)+row('model',s.model_version)+
-   row('face recognition',s.recognition?s.recognition_model+' &middot; '+s.users+' user(s)':'off')+
-   row('config',s.config_version)+row('mode',s.preview?'preview (images streamed)':'privacy')+
-   row('camera',esc(s.camera_error)||(s.camera_on?'on':'off'))+'</table>';
-}catch(e){} setTimeout(poll,500)}
-poll();
-</script></body></html>"""
+# The browser page (login, register, people, device status) lives in src/edge/web/index.html:
+# one self-contained file, no external fonts or scripts, so it works on a phone hotspot without internet.
+PAGE = (Path(__file__).with_name("web") / "index.html").read_text(encoding="utf-8")
 
 
 def make_handler(state):
