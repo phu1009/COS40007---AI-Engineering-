@@ -17,3 +17,4 @@ __pycache__/
 mlruns/
 /logs/
 /keys/
+/userdata/

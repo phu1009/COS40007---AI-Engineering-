@@ -6,7 +6,8 @@ import cv2
 
 from . import decision as D
 from .settings import DEFAULT_CONFIG, ROOT, active_model_files, apply_overrides, load_config  # noqa: F401
-from .vision import MiniFASNetPAD, YuNetDetector, check_model_file, check_quality, default_threads, to_training_box
+from .vision import (MiniFASNetPAD, YuNetDetector, check_model_file, check_pose, check_quality, default_threads,
+                     to_training_box)
 
 
 class EdgePipeline:
@@ -18,6 +19,9 @@ class EdgePipeline:
         pre = cfg["preprocessing"]
         det = pre["detector_model"]
         self.quality = pre
+        enr = cfg.get("enrollment", {})  # registration: bigger, frontal faces only
+        self.profiles = {"enroll": ({**pre, "min_face_px": enr.get("min_face_px", pre["min_face_px"])},
+                                    (enr.get("max_yaw", 0.25), enr.get("max_roll_deg", 25)))}
         self.adapt = pre.get("box_to_training_geometry", [1.0, 1.0, 0.0])
         self.detector = YuNetDetector(check_model_file(ROOT / det["path"], det.get("sha256")),
                                       pre.get("detector_input_width", 320), pre.get("detector_score", 0.7))
@@ -33,8 +37,10 @@ class EdgePipeline:
         self.model_version = f'{cfg["model"]["name"]}@{cfg["model"]["version"]}'
         self.config_version = cfg["config_version"]
 
-    def process(self, frame):
-        """Return (FrameObservation, main face or None, quality metrics)."""
+    def process(self, frame, profile=None):
+        """Return (FrameObservation, main face or None, quality metrics).
+        profile='enroll' applies the stricter registration checks (face size, frontal pose)."""
+        quality, pose = self.profiles.get(profile, (self.quality, None))
         t0 = time.perf_counter()
         faces = self.detector.detect(frame)
         t1 = time.perf_counter()
@@ -44,7 +50,10 @@ class EdgePipeline:
         face = faces[0]
         if len(faces) > 1:
             return D.FrameObservation(D.MULTIPLE_FACES, None, timings), face, {}
-        reason, metrics = check_quality(frame, face, self.quality)
+        reason, metrics = check_quality(frame, face, quality)
+        if reason == D.OK and pose is not None:
+            reason, angles = check_pose(face, *pose)
+            metrics.update(angles)
         t2 = time.perf_counter()
         timings["quality"] = (t2 - t1) * 1000
         if reason != D.OK:
