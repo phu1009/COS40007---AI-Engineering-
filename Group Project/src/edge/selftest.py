@@ -4,6 +4,7 @@
     python -m src.edge.selftest --camera picam     # ... and grab frames from the camera
     python -m src.edge.selftest --image a.jpg b.jpg  # score photos (prints p_live per image)
     python -m src.edge.selftest --camera usb --quality 30   # face size / brightness / sharpness per frame
+    python -m src.edge.selftest --camera usb --pose 80      # head turn / smile numbers for the challenge
 """
 
 import argparse
@@ -27,6 +28,8 @@ def main(argv=None):
     ap.add_argument("--image", nargs="*", default=[])
     ap.add_argument("--quality", type=int, default=0, metavar="N",
                     help="with --camera: print the quality numbers of N frames (to tune the thresholds)")
+    ap.add_argument("--pose", type=int, default=0, metavar="N",
+                    help="with --camera: print yaw and mouth width of N frames (to tune the challenge)")
     args = ap.parse_args(argv)
     ctx = {}
 
@@ -152,8 +155,37 @@ def main(argv=None):
                     continue
                 reason, m = check_quality(frame, faces[0], q)
                 print(f"{i:3d} {reason:15s} " + "  ".join(f"{k}={v:.1f}" for k, v in m.items()))
+    if args.pose and args.camera and "pipe" in ctx and not failed:
+        pose_numbers(ctx, args.camera, args.pose)
     print("All checks passed." if not failed else f"{failed} check(s) failed.")
     return 1 if failed else 0
+
+
+def pose_numbers(ctx, camera, n):
+    """Look straight for the first frames, then turn left, right and smile: the changes against the
+    first 5 frames are what the challenge compares with turn_yaw and smile_gain."""
+    import statistics
+
+    from . import challenge as C
+    from .camera import open_source
+    c = C.settings(ctx["cfg"])
+    print(f"look straight for 1 s, then turn left / right and smile; needed: turn {c['turn_yaw']:+.2f} "
+          f"(left +, right -), smile +{100 * c['smile_gain']:.0f} %")
+    base = []
+    with open_source(camera) as src:
+        for i in range(n):
+            pf = ctx["pipe"].pose(src.read()[0])
+            if pf.faces != 1:
+                print(f"{i:3d} {'no face' if pf.faces == 0 else f'{pf.faces} faces'}")
+                continue
+            yaw, mouth = C.measures(pf.landmarks, c["mirrored_camera"])
+            base.append((yaw, mouth))
+            b_yaw = statistics.median(v[0] for v in base[:5])
+            b_mouth = statistics.median(v[1] for v in base[:5])
+            d, g = yaw - b_yaw, mouth / b_mouth - 1
+            seen = ("LEFT" if d >= c["turn_yaw"] else "RIGHT" if d <= -c["turn_yaw"] else
+                    "SMILE" if g >= c["smile_gain"] else "")
+            print(f"{i:3d} yaw {yaw:+.3f} ({d:+.3f})  mouth {mouth:.3f} ({100 * g:+.0f} %)  {pf.ms:4.0f} ms  {seen}")
 
 
 if __name__ == "__main__":

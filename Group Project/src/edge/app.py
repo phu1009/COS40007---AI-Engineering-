@@ -17,6 +17,10 @@ Registered users (src/edge/identity.py, src/edge/users.py): after the liveness c
 live frames are matched against the user's encrypted SFace templates (1:1 with "user_id", 1:N with
 "identify"). Without either the attempt is a liveness-only check, as before.
 
+Active challenge (src/edge/challenge.py, `challenge.enabled` in the config): after the passive check
+passes, the person is asked for 2 random movements (turn left / turn right / smile) before the
+identity step; the asked and seen movements are part of the signed result.
+
 HTTP API (port 8000):
     GET  /                    status page (login, register, users)
     GET  /status              JSON status, last result
@@ -53,6 +57,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import challenge as C
 from . import decision as D
 from . import identity as I
 from . import system_info
@@ -318,7 +323,7 @@ class Indicator:
             self.red.blink(3, 0, n=1)
 
 
-def draw(frame, face, obs, preview, attempt, last, info):
+def draw(frame, face, obs, preview, attempt, last, info, chal=None):
     img = frame.copy()
     h, w = img.shape[:2]
     if face is not None:
@@ -334,7 +339,10 @@ def draw(frame, face, obs, preview, attempt, last, info):
     cv2.putText(img, f"{info['fps']:.1f} FPS | det {info['detect_ms']:.0f} ms | pad {info['pad_ms']:.0f} ms"
                 f" | {'-' if info['temp'] is None else info['temp']} C", (8, 17), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (230, 230, 230), 1)
     banner = None
-    if attempt is not None:
+    if chal is not None:
+        st = chal.status()
+        banner = (f"Step {st['step']}/{st['steps']}: {st['title']}  ({st['seconds_left']:.0f} s)", (120, 60, 160))
+    elif attempt is not None:
         banner = (f"Checking {attempt.valid_frames}/{attempt.frames_needed} - {attempt.last_hint()}", (200, 120, 40))
     elif last is not None and time.monotonic() < last["_show_until"]:
         txt = last["decision"] + (f"  {last['score_live']:.2f}" if last["score_live"] is not None else "")
@@ -391,6 +399,9 @@ def main(argv=None):
     for k in ("frames_per_attempt", "attempt_timeout_s"):
         if k in cfg.get("enrollment", {}):
             cfg_enroll["decision"][k] = cfg["enrollment"][k]
+    chal_on = C.enabled(cfg)
+    if chal_on:
+        C.settings(cfg)  # unknown actions etc. stop the service here, not in the middle of an attempt
     log_path = ROOT / cfg["logging"].get("attempts_log", "logs/attempts.jsonl")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     signer = DeviceSigner(ROOT / "keys")
@@ -445,8 +456,10 @@ def main(argv=None):
 
     print(f"[app] camera={args.camera} {width}x{height} mode={'preview' if args.preview else 'privacy'} "
           f"model={pipe.model_version} config=v{pipe.config_version} code={version} "
-          f"threshold={cfg['decision']['threshold']} key_id={signer.key_id} settings={pipe.settings}")
+          f"threshold={cfg['decision']['threshold']} challenge={'on' if chal_on else 'off'} key_id={signer.key_id} "
+          f"settings={pipe.settings}")
     attempt, meta, last, preview_score = None, {}, None, None
+    chal, pending = None, None   # challenge in progress; passive result waiting for the challenge
     ident, profile, samples = I.IdentityRequest(), None, []
     fps, loop_ms, det_hist, pad_hist = 0.0, [], [], []
     health, health_t, next_auto = system_info.snapshot(), 0.0, time.monotonic() + args.auto_attempt
@@ -496,6 +509,8 @@ def main(argv=None):
                     camera_error = str(e)
                     if attempt is not None:
                         attempt.fail(f"camera: {e}", D.CAMERA_ERROR)
+                    if chal is not None:
+                        chal.fail(f"camera: {e}")
                     if args.preview and getattr(src, "failed", False) and time.monotonic() >= next_reopen:
                         next_reopen = time.monotonic() + 3  # camera gone: try to re-open it every 3 s
                         try:
@@ -504,7 +519,12 @@ def main(argv=None):
                             print(f"[app] camera re-opened after: {e}")
                         except Exception as e2:
                             camera_error = f"{e} (re-open failed: {e2})"
-            if frame is not None:
+            if frame is not None and chal is not None:  # challenge: landmarks only, no PAD
+                try:
+                    chal.add(pipe.pose(frame))
+                except Exception as e:
+                    chal.fail(f"pipeline: {e}")
+            elif frame is not None:
                 try:
                     obs, face, metrics = pipe.process(frame, profile if attempt is not None else None)
                     if attempt is not None and ident.needs_faces and obs.reason == D.OK and len(samples) < 40:
@@ -518,9 +538,20 @@ def main(argv=None):
                 preview_score = (obs.p_live if preview_score is None or obs.p_live is None
                                  else 0.6 * preview_score + 0.4 * obs.p_live)
 
-            # 3. finish: camera off (privacy mode), identity step, sign, log, remember
-            if attempt is not None and attempt.done():
-                res = attempt.result()
+            # 3. passive check done -> challenge (when on and the check passed) -> finish
+            if attempt is not None and pending is None and attempt.done():
+                pending = attempt.result()
+                pending["challenge"] = None
+                if chal_on and pending["decision"] == D.PASS:
+                    chal = C.Challenge(cfg)  # the camera stays on; random actions from the OS random source
+                elif chal_on:
+                    pending["challenge"] = C.not_run(f"passive check: {pending['decision']}")
+            if chal is not None and chal.done():
+                pending, chal = chal.apply(pending), None
+
+            # 4. finish: camera off (privacy mode), identity step, sign, log, remember
+            if pending is not None and chal is None:
+                res, pending = pending, None
                 if camera_on and not args.preview:
                     src.close()
                     camera_on = False
@@ -546,9 +577,12 @@ def main(argv=None):
                 with open(log_path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(signed) + "\n")
                 who = signed.get("identity") or {}
+                ch = signed.get("challenge") or {}
                 print(f"[{ident.purpose}] {signed['decision']} score={signed['score_live']} valid={signed['frames_valid']}/"
                       f"{signed['frames_captured']} reason={signed['reason']} {signed['duration_ms']} ms "
                       f"(camera start {meta['camera_start_ms']:.0f} ms)"
+                      + (f" challenge={'+'.join(ch['actions'])}:{'passed' if ch['passed'] else ch['reason']}"
+                         if ch.get("run") else "")
                       + (f" user={who.get('user_id') or who.get('claimed_user')} match={who.get('score')} "
                          f"embed={who.get('embed_ms')} ms" if who else ""))
                 gpio.show(D.PASS if signed["decision"] in GREEN else signed["decision"])
@@ -567,7 +601,7 @@ def main(argv=None):
             with state.cond:
                 want_jpeg = args.preview and state.clients > 0
             if frame is not None and (want_jpeg or args.show):
-                img = draw(frame, face, obs, preview_score, attempt, last, info)
+                img = draw(frame, face, obs, preview_score, attempt, last, info, chal)
                 if want_jpeg:
                     state.publish(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 70])[1].tobytes())
                 if args.show:  # local screen only - nothing leaves the device
@@ -587,7 +621,9 @@ def main(argv=None):
                     "camera_error": camera_error, "attempt_running": attempt is not None,
                     "attempt_valid": attempt.valid_frames if attempt else 0,
                     "attempt_needed": attempt.frames_needed if attempt else 0,
-                    "hint": attempt.last_hint() if attempt else "", "locked_for_s": round(lockouts.locked_for(), 1),
+                    "hint": chal.prompt() if chal else (attempt.last_hint() if attempt else ""),
+                    "challenge": chal.status() if chal else None, "challenge_enabled": chal_on,
+                    "locked_for_s": round(lockouts.locked_for(), 1),
                     "purpose": ident.purpose if attempt else None,
                     "recognition": state.identity is not None, "recognition_error": recognition_error,
                     "recognition_model": state.identity.model if state.identity else None,

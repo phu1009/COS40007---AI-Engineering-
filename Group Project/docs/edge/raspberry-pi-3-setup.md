@@ -167,6 +167,10 @@ the Pi checks *who* is there as well as *whether* the face is live: `PASS` then 
 [`user-registration.md`](user-registration.md) for the rules, the API, the data files and how to delete a
 user (`python -m src.edge.users list | delete USER_ID`). An empty User ID keeps the liveness-only check.
 
+**Active challenge (config v8, off by default).** With `--set challenge.enabled=true` the Pi asks for two
+random movements (turn left / turn right / smile) after the passive check passes. Tune and measure it
+first: [`evaluation.md`](evaluation.md), section 5.
+
 ## 7. Measure latency and resources (for the report)
 
 ```bash
@@ -260,7 +264,9 @@ The green LED blinks quickly while an attempt is running.
 
 - The model is the **pre-trained MiniFASNet baseline** from Minivision (Apache-2.0), not yet a model trained
   on the project data (CelebA-Spoof / Replay-Attack). It is the Sprint 2 baseline the team model is compared to.
-- `threshold: 0.50` is a placeholder. The final value must be chosen on validation data (BPCER ≤ 5 %).
+- `threshold: 0.50` is a placeholder. The final value must be chosen on validation data (BPCER ≤ 5 %):
+  record the team's attempts and attacks with `src.edge.collect` and read `src.edge.evaluate`
+  ([`evaluation.md`](evaluation.md)).
 - The Pi 3 camera and lighting differ from the training data (domain gap): test with the team's own
   live and attack recordings and report the results separately.
 - Done on the Pi: privacy mode and signed, nonce-bound results. Not yet implemented (Sprint 3): the
@@ -282,6 +288,9 @@ The green LED blinks quickly while an attempt is running.
 | `src/edge/pipeline.py` | Per-frame pipeline: detect → quality → PAD |
 | `src/edge/vision.py` | YuNet detector, quality checks, Silent-Face crop, MiniFASNet ONNX ensemble |
 | `src/edge/decision.py` | Attempt aggregation, decision rules, retry limiter (fail closed) |
+| `src/edge/challenge.py` | Active challenge: random head turns / smile from the face landmarks (config `challenge`) |
+| `src/edge/collect.py`, `src/edge/evaluate.py` | Record labelled attempts on the Pi; APCER / BPCER / threshold report |
+| `docs/edge/evaluation.md` | Evaluation protocol, how to read the report, how to tune the challenge |
 | `src/edge/signing.py` | Device Ed25519 key, signed results, `verify()` for the backend |
 | `src/edge/identity.py` | Registration and login by user (1:1 / 1:N) after the liveness decision |
 | `src/edge/recognition.py` | Face alignment, SFace embeddings, matching, head pose |
@@ -299,3 +308,4 @@ The green LED blinks quickly while an attempt is running.
 | `scripts/setup_pi.sh`, `scripts/install_service.sh` | One-time install; autostart with systemd |
 | `tests/test_edge_decision.py` | CI tests for the decision rules |
 | `tests/test_edge_identity.py` | CI tests for registration, matching, the encrypted store and per-user lockout |
+| `tests/test_edge_challenge.py`, `tests/test_edge_evaluate.py` | CI tests for the challenge rules and the report metrics |
