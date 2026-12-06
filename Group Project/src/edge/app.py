@@ -115,6 +115,10 @@ class SharedState:
 # The browser page (login, register, people, device status) lives in src/edge/web/index.html:
 # one self-contained file, no external fonts or scripts, so it works on a phone hotspot without internet.
 PAGE = (Path(__file__).with_name("web") / "index.html").read_text(encoding="utf-8")
+STATIC = (Path(__file__).with_name("web") / "static").resolve()  # fonts, optional logo (static/brand/)
+LOGO_URL = next((f"/static/brand/{n}" for n in ("logo.svg", "logo.png") if (STATIC / "brand" / n).is_file()), None)
+STATIC_TYPES = {".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
+                ".webp": "image/webp", ".txt": "text/plain; charset=utf-8"}
 
 
 def make_handler(state):
@@ -159,8 +163,23 @@ def make_handler(state):
                     self._json(200, {"users": users})
             elif self.path.startswith("/stream.mjpg") and state.preview:
                 self._stream()
+            elif self.path.startswith("/static/"):
+                self._static(self.path[len("/static/"):].split("?")[0])
             else:
                 self.send_error(404)
+
+        def _static(self, rel):
+            """Files under src/edge/web/static only (no '..', no other types)."""
+            f = (STATIC / rel).resolve()
+            if not f.is_relative_to(STATIC) or f.suffix not in STATIC_TYPES or not f.is_file():
+                return self.send_error(404)
+            body = f.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", STATIC_TYPES[f.suffix])
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "max-age=86400")
+            self.end_headers()
+            self.wfile.write(body)
 
         def _admin_ok(self):
             """User management needs X-Admin-Token when ASL_ADMIN_TOKEN is set (otherwise LAN-open demo)."""
@@ -573,7 +592,7 @@ def main(argv=None):
                     "recognition": state.identity is not None, "recognition_error": recognition_error,
                     "recognition_model": state.identity.model if state.identity else None,
                     "users": state.identity.store.count_users() if state.identity else 0,
-                    "admin_token_required": state.admin_token is not None,
+                    "admin_token_required": state.admin_token is not None, "logo": LOGO_URL,
                     "last_result": {k: v for k, v in last.items() if not k.startswith("_")} if last else None,
                 }
             if frame is None:

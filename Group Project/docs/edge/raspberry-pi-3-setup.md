@@ -277,7 +277,8 @@ The green LED blinks quickly while an attempt is running.
 | Path | Purpose |
 |---|---|
 | `src/edge/app.py` | The service: camera loop, login attempts, browser view, GPIO, attempt log |
-| `src/edge/web/index.html` | The browser page (one file, no external fonts or scripts): camera window with frame counter and result, Log in / Register / People tabs, device status |
+| `src/edge/web/index.html` | The browser page: camera window, status line, Log in / Register / People tabs, last check, device status. Swinburne colours with Barlow and Open Sans |
+| `src/edge/web/static/` | Files the Pi serves to the page: the fonts (SIL OFL 1.1, no internet needed) and an optional logo in `brand/` (see its README) |
 | `src/edge/pipeline.py` | Per-frame pipeline: detect → quality → PAD |
 | `src/edge/vision.py` | YuNet detector, quality checks, Silent-Face crop, MiniFASNet ONNX ensemble |
 | `src/edge/decision.py` | Attempt aggregation, decision rules, retry limiter (fail closed) |
