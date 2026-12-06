@@ -122,11 +122,16 @@ python -m src.edge.app --camera usb             # USB webcam (usb:1 for /dev/vid
 On your laptop or phone (same Wi-Fi) open **http://asl-pi.local:8000**. Click **Start check**
 (or press Enter in the SSH window) and look at the camera for about 2 seconds.
 
-**Privacy mode (default).** As designed in Group Task 1 (DD1, DD7), the camera switches on only when an
-attempt starts and off again when it ends; frames are processed only during the attempt and no image
-leaves the Pi – the page shows status, hints and the result, not the camera. For development, add
-`--preview`: the camera stays on and the page shows the annotated video (images then travel over the
-network, so do not use it for real logins).
+**Camera view (default).** The page shows the live camera like a mirror, with the face box and its
+liveness score, so people can place their face, follow the challenge requests and see what is being
+checked. The camera runs while a browser shows the view or a check runs, and switches off 30 s after
+the last viewer left (`runtime.camera_idle_off_s`). Frames go only to browsers on the same network
+(plain HTTP, no password: use the team's own hotspot, not a shared Wi-Fi), they are never stored, and no
+image is sent to a cloud service.
+
+**Privacy mode (`--privacy`).** The Group Task 1 design (DD1, DD7): the camera switches on only when an
+attempt starts and off again when it ends, and no image leaves the Pi – the page shows status, hints and
+the result, not the camera. Use it where people must not be filmed or the network is shared.
 
 **Signed results.** On first start the Pi creates its own Ed25519 key (`keys/device_ed25519.pem`, readable
 only by its owner, never committed). Every result is signed with it and carries the `session_id` and
@@ -159,7 +164,7 @@ After 3 failed attempts in a row the check locks for 5 minutes (`retry_limit`, `
 `configs/pad_config.yaml`). Every attempt is appended to `logs/attempts.jsonl` – decision, score, frame
 counts, timings, model and config version, no images. Stop the service with Ctrl+C.
 
-Other options: `--preview` (camera view, development only), `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window on the Pi's own screen; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).
+Other options: `--privacy` (no camera image on the page, see above), `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window on the Pi's own screen; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).
 
 **Registered users (config v7).** The page also has a *Register* tab and a *User ID* field for login, so
 the Pi checks *who* is there as well as *whether* the face is live: `PASS` then needs both. Run
@@ -269,7 +274,9 @@ The green LED blinks quickly while an attempt is running.
   ([`evaluation.md`](evaluation.md)).
 - The Pi 3 camera and lighting differ from the training data (domain gap): test with the team's own
   live and attack recordings and report the results separately.
-- Done on the Pi: privacy mode and signed, nonce-bound results. Not yet implemented (Sprint 3): the
+- Done on the Pi: camera view (default) or privacy mode, and signed, nonce-bound results. The camera
+  view is unencrypted on the local network; a deployment would serve the page over HTTPS with a login,
+  or use `--privacy`. Not yet implemented (Sprint 3): the
   backend that issues nonces and verifies results, and HTTPS between Pi and backend. Anyone on the same
   network can start an attempt, but cannot forge a result; do not expose port 8000 to the internet.
 - Face recognition (config v7) uses the pre-trained SFace model with its LFW threshold 0.363; it has not

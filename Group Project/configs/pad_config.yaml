@@ -59,6 +59,8 @@ runtime:
   opencv_threads: 2       # with 240-px detection and V2 alone the pipeline keeps up with the 12.9-fps webcam (row F)
   camera_width: 640
   camera_height: 480
+  camera_idle_off_s: 30   # camera view: camera off this long after the last browser stopped watching
+  mirror_view: true       # camera view shown like a mirror (turning left moves the face left)
 recognition:              # who is it? - runs only after the liveness check passed (src/edge/identity.py)
   enabled: true           # false = liveness-only service, /register switched off
   model:

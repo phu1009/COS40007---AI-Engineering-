@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from src.edge.camera import CameraError, LatestFrameReader, MockSource
+from src.edge.camera import CameraError, CameraPolicy, LatestFrameReader, MockSource
 
 
 def test_slow_first_frame_is_waited_for():
@@ -49,3 +49,21 @@ def test_close_stops_the_thread_and_releases_the_camera():
     reader.close()
     assert not thread.is_alive()
     assert mock.opened is False
+
+
+def test_camera_view_runs_while_watched_and_stops_after_idle_time():
+    now = [0.0]
+    p = CameraPolicy(view=True, idle_off_s=30, clock=lambda: now[0])
+    assert not p.wanted(0, False)          # nobody watching: camera stays off
+    assert p.wanted(1, False)              # page open: live view
+    now[0] = 20
+    assert p.wanted(0, False)              # viewer left 20 s ago (page reload): still on
+    now[0] = 51
+    assert not p.wanted(0, False)          # 31 s without viewers: off
+    assert p.wanted(0, True)               # a check always needs the camera
+
+
+def test_privacy_mode_runs_the_camera_only_during_a_check():
+    p = CameraPolicy(view=False, idle_off_s=30, clock=lambda: 0.0)
+    assert not p.wanted(3, False)
+    assert p.wanted(0, True) and not p.wanted(1, False)

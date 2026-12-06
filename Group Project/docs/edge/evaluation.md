@@ -107,8 +107,8 @@ the reason (report file and date) in the commit message.
 
 After the passive check passes, the device asks for 2 of 3 movements in random order (turn left, turn
 right, smile), each after the person looks straight again. The page shows the request under the camera
-and an arrow or smile in the camera window (privacy mode). The asked and seen movements are part of the
-signed result. It is off by default; turn it on for one run with
+and an arrow or smile in the camera window (beside the face in the camera view). The asked and seen
+movements are part of the signed result. It is off by default; turn it on for one run with
 `python -m src.edge.app --camera usb --set challenge.enabled=true`, or permanently with
 `challenge.enabled: true` in the config.
 

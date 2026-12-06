@@ -59,7 +59,8 @@ button,input{font:inherit;color:inherit}
 
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 384px;gap:40px;align-items:start;padding-top:28px;padding-bottom:40px}
 
-/* camera window: black, square-cornered; nothing is drawn over the preview image except its rim */
+/* camera window: black, square-cornered; over the live view only its rim and, during the challenge,
+   an arrow or smile at the side (never over the face) */
 .lens{position:relative;width:min(100%,calc((100vh - 220px) * 4 / 3));min-width:min(100%,480px);aspect-ratio:4/3;
   background:var(--black);overflow:hidden;border-radius:4px}
 .lens::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
@@ -75,6 +76,7 @@ button,input{font:inherit;color:inherit}
 .icon{fill:none;stroke:var(--icon,#FFFFFF);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
 .icon .dotfill{fill:var(--icon,#FFFFFF);stroke:none}
 .lens.image .bracket,.lens.image .oval,.lens.image .tick,.lens.image .icon{display:none}
+.lens.image[data-state=challenge] .icon{display:inline;filter:drop-shadow(0 0 3px rgba(0,0,0,.9))}
 .pop{animation:pop .3s ease-out both;transform-origin:200px 140px}
 @keyframes pop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
 
@@ -177,7 +179,7 @@ h2{margin:0;font:500 18px/1.3 var(--head)}
 <main class="wrap layout">
   <section aria-label="Camera">
     <div class="lens" id="lens" data-state="idle">
-      <img id="cam" alt="Live camera preview" hidden>
+      <img id="cam" alt="Live camera view" hidden>
       <svg viewBox="0 0 400 300" aria-hidden="true">
         <path class="bracket" d="M18 46V18H46M354 18H382V46M382 254V282H354M46 282H18V254"/>
         <ellipse class="oval" cx="200" cy="140" rx="74" ry="96"/>
@@ -378,10 +380,10 @@ function drawTicks(n) {
   $('ticks').innerHTML = out.join('');
 }
 function lightTicks(k) { [...$('ticks').children].forEach((t, i) => t.classList.toggle('on', i < k)); }
-function setIcon(name, color) {
-  const g = $('icon'), key = name ? name + color : '';
+function setIcon(name, color, place) {  // place: SVG transform, e.g. to the side of the live view
+  const g = $('icon'), key = name ? name + color + (place || '') : '';
   if (g.dataset.key === key) return;
-  g.dataset.key = key; g.innerHTML = name ? ICON[name] : '';
+  g.dataset.key = key; g.innerHTML = !name ? '' : place ? `<g transform="${place}">${ICON[name]}</g>` : ICON[name];
   g.style.setProperty('--icon', color || '#FFFFFF');
   g.classList.remove('pop'); if (name) { void g.getBBox(); g.classList.add('pop'); }
 }
@@ -413,7 +415,7 @@ function render(s) {
              r.decision === 'ENROLLED' ? 'good' : 'bad');
   }
   const fresh = r && shownAt && Date.now() - shownAt < FRESH_MS;
-  const cameraNote = s.preview ? 'Preview: the video is sent to this browser.' : 'Camera off between checks.';
+  const cameraNote = s.preview ? 'Live view on this network only, not recorded.' : 'Camera off between checks.';
   let state = 'idle', word = 'Ready', text = 'Press Start check, then look into the camera.', meta = cameraNote,
       tone = 'var(--pass)', wordTone = 'var(--black)', rim = '', tick = '';
   if (r && !fresh) text = `Last check: ${(VERDICT[r.decision] || [r.decision])[0]}, ${timeOf(r)}.`;
@@ -424,7 +426,10 @@ function render(s) {
     state = 'challenge'; word = c.title; text = c.prompt;
     meta = `<span class="segs" role="img" aria-label="request ${c.step} of ${c.steps}">${Array.from({length: c.steps},
              (_, i) => `<i${i < c.completed ? ' class="on"' : ''}></i>`).join('')}</span>`;
-    tone = 'var(--black)'; lightTicks(ticksN); setIcon(acting ? c.action : null, '#FFFFFF');
+    const side = {turn_left: 'translate(-135 0)', turn_right: 'translate(135 0)',
+                  smile: 'translate(338 248) scale(.6) translate(-200 -140)'};  // bottom-right corner
+    tone = 'var(--black)'; lightTicks(ticksN);
+    setIcon(acting ? c.action : null, '#FFFFFF', lens.classList.contains('image') ? side[c.action] : '');
   } else if (s.attempt_running) {
     const matching = s.hint === 'Matching face...';
     state = matching ? 'matching' : 'running';
@@ -442,7 +447,10 @@ function render(s) {
     lightTicks(ticksN); setIcon(t, TONE[t][0]);
   } else if (s.camera_error) {
     word = 'Camera problem'; text = s.camera_error; tone = wordTone = 'var(--red-ink)'; lightTicks(0); setIcon(null);
-  } else { lightTicks(0); setIcon(null); }
+  } else {
+    if (s.preview && !s.camera_on) text = 'Starting the camera…';
+    lightTicks(0); setIcon(null);
+  }
 
   lens.dataset.state = state;
   lens.style.setProperty('--rim', rim || 'transparent');
@@ -503,7 +511,7 @@ function renderChrome(s) {
     ['Frame rate', `${fmt(s.fps, 1)} fps`], ['Face detection', `${fmt(s.detect_ms, 0)} ms`],
     ['Liveness model', `${fmt(s.pad_ms, 0)} ms`], ['CPU', s.cpu_temp_c == null ? '–' : `${fmt(s.cpu_temp_c, 0)} °C`],
     ['Power', power, thr && thr !== '0x0'], ['Camera', s.camera_on ? 'On' : 'Off'],
-    ['Mode', s.preview ? 'Preview' : 'Privacy'], ['Challenge', s.challenge_enabled ? 'On' : 'Off'],
+    ['Mode', s.preview ? 'Camera view' : 'Privacy'], ['Challenge', s.challenge_enabled ? 'On' : 'Off'],
     ['Liveness', esc(s.model_version)],
     ['Recognition', s.recognition ? esc(s.recognition_model) : 'Off'], ['Config', `v${esc(s.config_version)}`],
   ];

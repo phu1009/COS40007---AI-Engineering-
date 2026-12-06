@@ -276,6 +276,25 @@ class LatestFrameReader(FrameSource):
         self.thread = None
 
 
+class CameraPolicy:
+    """When the camera should run.
+
+    Camera view (default): during a check, and while a browser shows the live view, plus `idle_off_s`
+    after the last viewer left (a page reload does not restart the camera) - so the Pi does not film an
+    empty room all day. Privacy mode (`view=False`): only during a check."""
+
+    def __init__(self, view=True, idle_off_s=30.0, clock=time.monotonic):
+        self.view, self.idle_off_s, self.clock = view, float(idle_off_s), clock
+        self.last = float("-inf")
+
+    def wanted(self, viewers, attempt_running):
+        now = self.clock()
+        if attempt_running or (self.view and viewers > 0):
+            self.last = now
+            return True
+        return self.view and now - self.last < self.idle_off_s
+
+
 def open_source(spec, width=640, height=480, loop=False, realtime=False):
     """'picam', 'usb', 'usb:1', 'mock' / 'mock:fail_after=50' (synthetic camera for failure drills),
     a video file, an image or a folder of images."""

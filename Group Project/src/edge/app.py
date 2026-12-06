@@ -2,12 +2,14 @@
 
     python -m src.edge.app --camera usb          # USB webcam (/dev/video0)
     python -m src.edge.app --camera picam        # Pi Camera Module on the CSI port
-    python -m src.edge.app --camera usb --preview   # development view with the camera image
+    python -m src.edge.app --camera usb --privacy   # no camera image on the page
 
-Default (privacy) mode, as in the Task 1 design (DD1, DD7): the camera is switched on only when a
-login attempt starts and off again when it ends, frames are processed only during the attempt and
-no image ever leaves the device - the browser page shows status, hints and the result only.
-`--preview` keeps the camera on and streams annotated video to the browser for development.
+Camera view (default): the page shows the live camera (mirrored, with the face box and liveness score)
+so people can place their face and see what is checked. The camera runs while a browser shows the view
+or a check runs, and switches off `runtime.camera_idle_off_s` after the last viewer left. Frames go
+only to browsers on the local network and are never stored or sent to a cloud service.
+`--privacy` (Group Task 1 design DD1, DD7): the camera is on only during a check and no image leaves
+the Pi - the page shows status, hints and the result only. `--preview` is the old name of the default.
 
 Every result is signed with the device's Ed25519 key (src/edge/signing.py) and carries the
 session_id / nonce sent by the backend with POST /attempt, so the backend can reject edited or
@@ -33,7 +35,7 @@ HTTP API (port 8000):
     DELETE /users/<user_id> * delete a user, their templates and consent record
     GET  /result/<attempt_id> 200 signed result | 202 pending | 404 unknown
     GET  /device-key          device_id, key_id and public key to register with the backend
-    GET  /stream.mjpg         camera stream, only with --preview
+    GET  /stream.mjpg         live camera view (not in --privacy mode)
   * needs the header X-Admin-Token when the environment variable ASL_ADMIN_TOKEN is set.
 """
 
@@ -61,7 +63,7 @@ from . import challenge as C
 from . import decision as D
 from . import identity as I
 from . import system_info
-from .camera import CameraError, open_source
+from .camera import CameraError, CameraPolicy, open_source
 from .pipeline import DEFAULT_CONFIG, ROOT, EdgePipeline, load_config
 from .recognition import make_sample
 from .settings import add_override_args, apply_overrides
@@ -323,18 +325,24 @@ class Indicator:
             self.red.blink(3, 0, n=1)
 
 
-def draw(frame, face, obs, preview, attempt, last, info, chal=None):
-    img = frame.copy()
+def draw(frame, face, obs, preview, attempt, last, info, chal=None, full=True, mirror=False):
+    """Annotated frame. full=False (browser view): only the face box and its score - the page shows the
+    messages under the camera; mirror=True: selfie view, so turning left moves the face to the left."""
+    img = cv2.flip(frame, 1) if mirror else frame.copy()
     h, w = img.shape[:2]
     if face is not None:
         x, y, bw, bh = (int(v) for v in face.box)
+        if mirror:
+            x = w - x - bw
         if obs.reason == D.OK and preview is not None:
             live = preview >= info["threshold"]
             color, label = ((60, 180, 75) if live else (40, 40, 220)), f"{'live' if live else 'spoof?'} {preview:.2f}"
         else:
-            color, label = (0, 165, 255), obs.reason.lower()
+            color, label = (0, 165, 255), obs.reason.lower().replace("_", " ")
         cv2.rectangle(img, (x, y), (x + bw, y + bh), color, 2)
         cv2.putText(img, label, (x, max(18, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+    if not full:
+        return img
     cv2.rectangle(img, (0, 0), (w, 24), (24, 24, 24), -1)
     cv2.putText(img, f"{info['fps']:.1f} FPS | det {info['detect_ms']:.0f} ms | pad {info['pad_ms']:.0f} ms"
                 f" | {'-' if info['temp'] is None else info['temp']} C", (8, 17), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (230, 230, 230), 1)
@@ -379,8 +387,9 @@ def main(argv=None):
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--preview", action="store_true",
-                    help="development view: camera always on, annotated video streamed to the browser")
+    ap.add_argument("--privacy", action="store_true",
+                    help="no camera image on the page; camera on only during a check (Group Task 1 DD1, DD7)")
+    ap.add_argument("--preview", action="store_true", help=argparse.SUPPRESS)  # old name of the default view
     ap.add_argument("--no-web", action="store_true", help="do not start the web page / API")
     ap.add_argument("--show", action="store_true", help="also show frames in a desktop window on the Pi")
     ap.add_argument("--gpio", action="store_true", help="use LEDs on GPIO17/27 and a button on GPIO22")
@@ -406,7 +415,10 @@ def main(argv=None):
     log_path.parent.mkdir(parents=True, exist_ok=True)
     signer = DeviceSigner(ROOT / "keys")
     device_id, version = socket.gethostname(), code_version()
-    state = SharedState(args.preview)
+    view = not args.privacy
+    policy = CameraPolicy(view, rt.get("camera_idle_off_s", 30))
+    mirror = bool(rt.get("mirror_view", True))
+    state = SharedState(view)
     state.device = {"device_id": device_id, "key_id": signer.key_id, "public_key": signer.public_b64,
                     "signature_alg": "Ed25519"}
     state.lockouts = lockouts
@@ -435,12 +447,7 @@ def main(argv=None):
         frame, _ = src.read()
         return frame, (time.perf_counter() - t) * 1000
 
-    if args.preview:
-        first, _ = open_camera()
-        camera_on = True
-        pipe.warmup(first)
-    else:
-        pipe.warmup(np.zeros((height, width, 3), np.uint8))  # camera stays off until an attempt starts
+    pipe.warmup(np.zeros((height, width, 3), np.uint8))  # the camera starts when it is needed
 
     if not args.no_web:
         server = ThreadingHTTPServer((args.host, args.port), make_handler(state))
@@ -454,7 +461,7 @@ def main(argv=None):
         threading.Thread(target=stdin_loop, daemon=True).start()
         print("[app] press Enter here (or the web button) to start a login attempt; Ctrl+C to quit")
 
-    print(f"[app] camera={args.camera} {width}x{height} mode={'preview' if args.preview else 'privacy'} "
+    print(f"[app] camera={args.camera} {width}x{height} mode={'camera view' if view else 'privacy'} "
           f"model={pipe.model_version} config=v{pipe.config_version} code={version} "
           f"threshold={cfg['decision']['threshold']} challenge={'on' if chal_on else 'off'} key_id={signer.key_id} "
           f"settings={pipe.settings}")
@@ -472,6 +479,23 @@ def main(argv=None):
                 state.request()
                 next_auto = now + args.auto_attempt
             frame, obs, face = None, D.FrameObservation(D.NO_FACE), None
+
+            # 0. camera view: camera on while a browser shows it, off when nobody has for a while
+            with state.cond:
+                viewers = state.clients
+            if attempt is None:
+                wanted = policy.wanted(viewers, False)
+                if camera_on and not wanted:
+                    src.close()
+                    camera_on = False
+                    state.publish(None)  # a page opened later must not see the last face
+                elif wanted and not camera_on and now >= next_reopen:
+                    try:
+                        frame, _ = open_camera()
+                        camera_on, camera_error = True, None
+                    except (CameraError, StopIteration) as e:
+                        camera_error, next_reopen = str(e), now + 3
+                        src.close()
 
             # 1. start a queued attempt (switching the camera on in privacy mode)
             if attempt is None:
@@ -511,7 +535,7 @@ def main(argv=None):
                         attempt.fail(f"camera: {e}", D.CAMERA_ERROR)
                     if chal is not None:
                         chal.fail(f"camera: {e}")
-                    if args.preview and getattr(src, "failed", False) and time.monotonic() >= next_reopen:
+                    if view and getattr(src, "failed", False) and time.monotonic() >= next_reopen:
                         next_reopen = time.monotonic() + 3  # camera gone: try to re-open it every 3 s
                         try:
                             src.close()
@@ -552,7 +576,7 @@ def main(argv=None):
             # 4. finish: camera off (privacy mode), identity step, sign, log, remember
             if pending is not None and chal is None:
                 res, pending = pending, None
-                if camera_on and not args.preview:
+                if camera_on and not view:
                     src.close()
                     camera_on = False
                 if ident.needs_faces or ident.purpose == I.ENROLL:
@@ -599,12 +623,13 @@ def main(argv=None):
                     "threshold": cfg["decision"]["threshold"],
                     "pad_ms": statistics.fmean(pad_hist) if pad_hist else 0.0, "temp": health["cpu_temp_c"]}
             with state.cond:
-                want_jpeg = args.preview and state.clients > 0
+                want_jpeg = view and state.clients > 0
             if frame is not None and (want_jpeg or args.show):
-                img = draw(frame, face, obs, preview_score, attempt, last, info, chal)
                 if want_jpeg:
+                    img = draw(frame, face, obs, preview_score, attempt, last, info, chal, full=False, mirror=mirror)
                     state.publish(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 70])[1].tobytes())
                 if args.show:  # local screen only - nothing leaves the device
+                    img = draw(frame, face, obs, preview_score, attempt, last, info, chal)
                     cv2.imshow("Liveness check - press SPACE to start, Q to quit", img)
                     key = cv2.waitKey(1) & 0xFF
                     if key == ord(" "):
@@ -613,7 +638,7 @@ def main(argv=None):
                         break
             with state.cond:
                 state.status = {
-                    "preview": args.preview, "camera_on": camera_on,
+                    "preview": view, "view_mode": "camera" if view else "privacy", "camera_on": camera_on,
                     "fps": round(fps, 1), "detect_ms": round(info["detect_ms"], 1), "pad_ms": round(info["pad_ms"], 1),
                     "cpu_temp_c": health["cpu_temp_c"], "throttled": health["throttled"],
                     "model_version": pipe.model_version, "config_version": pipe.config_version,
