@@ -43,15 +43,17 @@ class EdgePipeline:
 
     def _make_refiner(self):
         width = int((self.cfg.get("challenge") or {}).get("refine_width", 160))
-        if width > 0:
+        if width > 0:  # lower score: the crop is known to hold the face, only its landmarks are wanted
             self.refiner = YuNetDetector(ROOT / self.det_path["path"], width,
-                                         self.quality.get("detector_score", 0.7))
+                                         min(0.5, self.quality.get("detector_score", 0.7)))
         return self.refiner
 
     def pose(self, frame):
         """Challenge frames (src/edge/challenge.py): faces and the main face's landmarks, no PAD.
         The landmarks of the 240-px detection jitter too much for a head turn or a smile, so they are
-        re-detected on a crop around the face (1.6x the box, scaled to `refine_width` px)."""
+        re-detected on a crop around the face (1.6x the box, scaled to `refine_width` px). If that fails
+        the frame has no landmarks: the two sources differ by up to 0.1 yaw / 10 % mouth width, so
+        mixing them would look like movement."""
         from .challenge import PoseFrame
         from .recognition import face_roi
 
@@ -64,8 +66,11 @@ class EdgePipeline:
         if refiner is not None:
             roi, (x0, y0) = face_roi(frame, face.box, 1.6)
             found = refiner.detect(roi) if roi.size else []
-            if found:
-                lm = found[0].landmarks + (x0, y0)
+            bx, by, bw, bh = face.box
+            cx, cy = bx + bw / 2 - x0, by + bh / 2 - y0  # the main face, in crop coordinates
+            near = min(found, key=lambda f: (f.box[0] + f.box[2] / 2 - cx) ** 2 + (f.box[1] + f.box[3] / 2 - cy) ** 2,
+                       default=None)
+            lm = None if near is None else near.landmarks + (x0, y0)
         return PoseFrame(len(faces), face.box, lm, (time.perf_counter() - t0) * 1000)
 
     def process(self, frame, profile=None):

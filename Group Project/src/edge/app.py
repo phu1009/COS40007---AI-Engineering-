@@ -605,7 +605,9 @@ def main(argv=None):
                 print(f"[{ident.purpose}] {signed['decision']} score={signed['score_live']} valid={signed['frames_valid']}/"
                       f"{signed['frames_captured']} reason={signed['reason']} {signed['duration_ms']} ms "
                       f"(camera start {meta['camera_start_ms']:.0f} ms)"
-                      + (f" challenge={'+'.join(ch['actions'])}:{'passed' if ch['passed'] else ch['reason']}"
+                      + (" challenge=" + " ".join(f"{st['action']}:{'ok' if st['ok'] else st['reason']}"
+                                                  + (f"({st['peak']:+.2f})" if st.get("peak") is not None else "")
+                                                  for st in ch["steps"])
                          if ch.get("run") else "")
                       + (f" user={who.get('user_id') or who.get('claimed_user')} match={who.get('score')} "
                          f"embed={who.get('embed_ms')} ms" if who else ""))

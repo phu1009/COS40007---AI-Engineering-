@@ -25,6 +25,7 @@ streams are out of scope here. The challenge adds a few seconds to every attempt
 Pure Python + numpy: no camera or model needed, so it is unit-tested in CI.
 """
 
+import math
 import secrets
 import statistics
 import time
@@ -57,7 +58,8 @@ NO_NEUTRAL = "NO_NEUTRAL"
 TECH_ERROR = "TECH_ERROR"
 HINT = "Follow the instruction under the camera: turn or smile when asked."
 
-DEFAULTS = {"actions": list(ACTIONS), "steps": 2, "turn_yaw": 0.25, "smile_gain": 0.08, "confirm_frames": 2,
+DEFAULTS = {"actions": list(ACTIONS), "steps": 2, "turn_yaw": 0.25, "smile_gain": 0.08, "smile_max_yaw": 0.12,
+            "confirm_frames": 2,
             "neutral_frames": 3, "neutral_yaw": 0.15, "first_neutral_yaw": 0.3, "action_timeout_s": 4.0,
             "neutral_timeout_s": 3.0, "max_jump": 0.5, "max_scale": 1.5, "smooth_frames": 3,
             "mirrored_camera": False}
@@ -213,8 +215,8 @@ class Challenge:
             hit, wrong, value = d_yaw >= c["turn_yaw"], d_yaw <= -c["turn_yaw"], d_yaw
         elif action == TURN_RIGHT:
             hit, wrong, value = d_yaw <= -c["turn_yaw"], d_yaw >= c["turn_yaw"], -d_yaw
-        else:  # smile, with the head kept straight
-            hit = gain >= c["smile_gain"] and abs(d_yaw) < c["turn_yaw"]
+        else:  # smile, with the head kept straight (turning alone changes the mouth / eye ratio)
+            hit = gain >= c["smile_gain"] and abs(d_yaw) < c["smile_max_yaw"]
             wrong, value = abs(d_yaw) >= c["turn_yaw"], gain
         self.peak = max(self.peak, value)
         self.streak = self.streak + 1 if hit else 0
@@ -269,3 +271,98 @@ def not_run(why):
     """Challenge switched on, but not started (the passive check did not pass, or no face)."""
     return {"run": False, "actions": [], "passed": None, "reason": why, "detail": "", "steps": [],
             "neutral": None, "duration_ms": 0.0, "frames": 0, "frame_ms_median": None}
+
+
+def _smooth(values, n=3):
+    return [statistics.median(values[max(0, i - n + 1):i + 1]) for i in range(len(values))]
+
+
+def calibrate(cfg, phases):
+    """Summary of `selftest --challenge-check`: phases = [(key, [(yaw, mouth), ...], missed), ...] with keys
+    straight / turn_left / turn_right / smile in the order they were asked. Returns a dict with the
+    measured values, the problems found, suggested config values and printable lines."""
+    c = settings(cfg)
+    straight = [v for k, vals, _ in phases if k == "straight" for v in vals[len(vals) * 2 // 5:]]
+    first = next((vals for k, vals, _ in phases if k == "straight"), [])
+    first = first[len(first) * 2 // 5:]
+    out = {"ok": False, "issues": [], "suggest": {}, "lines": []}
+    issue, say = out["issues"].append, out["lines"].append
+    if len(first) < 3:
+        issue("no_face")
+        say("No face measured while looking straight: check the light and the camera position, then retry.")
+        return out
+    b_yaw, b_mouth = statistics.median(v[0] for v in first), statistics.median(v[1] for v in first)
+    n_yaw = statistics.pstdev(v[0] for v in straight)
+    n_mouth = statistics.pstdev(v[1] / b_mouth for v in straight)
+    out.update(neutral=(b_yaw, b_mouth), noise=(n_yaw, n_mouth))
+    say(f"Looking straight: yaw {b_yaw:+.2f} (0 = facing the camera), still-face noise yaw +-{n_yaw:.3f}, "
+        f"mouth +-{100 * n_mouth:.1f} %")
+    if abs(b_yaw) > 0.2:
+        issue("not_facing")
+        say("  ! The face was already turned while 'looking straight': put the camera right above the screen "
+            "people look at, so a straight look faces the lens.")
+
+    def deltas(key):
+        vals = next((v for k, v, _ in phases if k == key), [])
+        return _smooth([y - b_yaw for y, _ in vals]), _smooth([m / b_mouth - 1 for _, m in vals]), vals
+
+    t = c["turn_yaw"]
+    peaks = {}
+    for key, sign in ((TURN_LEFT, 1), (TURN_RIGHT, -1)):
+        d, _, vals = deltas(key)
+        peaks[key] = (max(d, default=0.0), min(d, default=0.0))
+        want = peaks[key][0] if sign > 0 else peaks[key][1]
+        other = peaks[key][1] if sign > 0 else peaks[key][0]
+        label = "left" if sign > 0 else "right"
+        if not vals:
+            issue(f"{key}_no_face")
+            say(f"Turn {label}: no face measured (turned too far, or out of the picture).")
+        elif sign * want >= t:
+            say(f"Turn {label}: {want:+.2f}, needs {sign * t:+.2f} - OK")
+        elif sign * other >= t or -sign * other >= t:
+            say(f"Turn {label}: {want:+.2f} the expected way, but {other:+.2f} the other way")
+        else:
+            say(f"Turn {label}: {want:+.2f}, needs {sign * t:+.2f} - too small")
+    left_hi, left_lo = peaks[TURN_LEFT]
+    right_hi, right_lo = peaks[TURN_RIGHT]
+    if left_lo <= -t and right_hi >= t and left_hi < t and right_lo > -t:
+        issue("mirrored")
+        out["suggest"]["challenge.mirrored_camera"] = not c["mirrored_camera"]
+        say(f"  ! Left and right are swapped: set challenge.mirrored_camera: {str(not c['mirrored_camera']).lower()}")
+    elif left_hi < t or right_lo > -t:
+        smallest = min(left_hi, -right_lo)
+        if smallest >= max(0.12, 4 * n_yaw):
+            issue("turn_small")
+            out["suggest"]["challenge.turn_yaw"] = math.floor(0.8 * smallest * 100) / 100
+            say(f"  ! Turns reached only {smallest:.2f}: turn further, or set challenge.turn_yaw: "
+                f"{out['suggest']['challenge.turn_yaw']:.2f}")
+        else:
+            issue("turn_missing")
+            say("  ! No clear head turn seen: retry and turn about 30-45 degrees, holding it for a second.")
+
+    d, g, vals = deltas(SMILE)
+    straight_smile = [gi for di, gi in zip(d, g) if abs(di) < c["smile_max_yaw"]]
+    peak = max(straight_smile, default=0.0)
+    out["peaks"] = {**peaks, SMILE: peak}
+    if peak >= c["smile_gain"]:
+        say(f"Smile: +{100 * peak:.0f} %, needs +{100 * c['smile_gain']:.0f} % - OK")
+    else:
+        say(f"Smile: +{100 * peak:.0f} %, needs +{100 * c['smile_gain']:.0f} % - too small")
+        floor = max(0.03, 4 * n_mouth)
+        if peak >= floor + 0.01:
+            issue("smile_small")
+            out["suggest"]["challenge.smile_gain"] = max(floor, math.floor(0.75 * peak * 100) / 100)
+            say(f"  ! Set challenge.smile_gain: {out['suggest']['challenge.smile_gain']:.2f}, or smile wider")
+        else:
+            issue("smile_missing")
+            say("  ! The smile is not measurable with this camera: smile wider and retry, or leave smile out "
+                "of challenge.actions.")
+    missed = sum(m for _, _, m in phases)
+    total = missed + sum(len(v) for _, v, _ in phases)
+    if total and missed / total > 0.2:
+        issue("missed_frames")
+        say(f"  ! {missed}/{total} frames without landmarks: more light on the face, or move closer.")
+    out["ok"] = not out["issues"]
+    say("Challenge settings fit this camera and person." if out["ok"] else
+        "Fix the points marked ! and run the check again.")
+    return out

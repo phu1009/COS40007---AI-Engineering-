@@ -4,7 +4,8 @@
     python -m src.edge.selftest --camera picam     # ... and grab frames from the camera
     python -m src.edge.selftest --image a.jpg b.jpg  # score photos (prints p_live per image)
     python -m src.edge.selftest --camera usb --quality 30   # face size / brightness / sharpness per frame
-    python -m src.edge.selftest --camera usb --pose 80      # head turn / smile numbers for the challenge
+    python -m src.edge.selftest --camera usb --challenge-check   # guided 16 s test of the head-turn / smile challenge
+    python -m src.edge.selftest --camera usb --pose 80      # raw head turn / smile numbers, frame by frame
 """
 
 import argparse
@@ -30,6 +31,8 @@ def main(argv=None):
                     help="with --camera: print the quality numbers of N frames (to tune the thresholds)")
     ap.add_argument("--pose", type=int, default=0, metavar="N",
                     help="with --camera: print yaw and mouth width of N frames (to tune the challenge)")
+    ap.add_argument("--challenge-check", action="store_true",
+                    help="with --camera: guided test - look straight, turn left, turn right, smile - and a verdict")
     args = ap.parse_args(argv)
     ctx = {}
 
@@ -157,6 +160,8 @@ def main(argv=None):
                 print(f"{i:3d} {reason:15s} " + "  ".join(f"{k}={v:.1f}" for k, v in m.items()))
     if args.pose and args.camera and "pipe" in ctx and not failed:
         pose_numbers(ctx, args.camera, args.pose)
+    if args.challenge_check and args.camera and "pipe" in ctx and not failed:
+        failed += 0 if challenge_check(ctx, args.camera)["ok"] else 1
     print("All checks passed." if not failed else f"{failed} check(s) failed.")
     return 1 if failed else 0
 
@@ -175,8 +180,8 @@ def pose_numbers(ctx, camera, n):
     with open_source(camera) as src:
         for i in range(n):
             pf = ctx["pipe"].pose(src.read()[0])
-            if pf.faces != 1:
-                print(f"{i:3d} {'no face' if pf.faces == 0 else f'{pf.faces} faces'}")
+            if pf.faces != 1 or pf.landmarks is None:
+                print(f"{i:3d} {'no face' if pf.faces == 0 else 'no landmarks' if pf.faces == 1 else f'{pf.faces} faces'}")
                 continue
             yaw, mouth = C.measures(pf.landmarks, c["mirrored_camera"])
             base.append((yaw, mouth))
@@ -186,6 +191,48 @@ def pose_numbers(ctx, camera, n):
             seen = ("LEFT" if d >= c["turn_yaw"] else "RIGHT" if d <= -c["turn_yaw"] else
                     "SMILE" if g >= c["smile_gain"] else "")
             print(f"{i:3d} yaw {yaw:+.3f} ({d:+.3f})  mouth {mouth:.3f} ({100 * g:+.0f} %)  {pf.ms:4.0f} ms  {seen}")
+
+
+CHECK_PLAN = (("straight", "Look straight into the camera lens", 3.0),
+              ("turn_left", "Turn your head to YOUR LEFT and hold", 3.0),
+              ("straight", "Look back into the camera", 2.0),
+              ("turn_right", "Turn your head to YOUR RIGHT and hold", 3.0),
+              ("straight", "Look back into the camera", 2.0),
+              ("smile", "SMILE broadly (head straight) and hold", 3.0))
+
+
+def challenge_check(ctx, camera):
+    """Guided test of the challenge on this camera: each request for 2-3 s, then the measured values
+    against the config, and what to change. Nothing is saved."""
+    import time
+
+    from . import challenge as C
+    from .camera import open_source
+    c = C.settings(ctx["cfg"])
+    print("Challenge check (16 s). Put the camera right above the screen you read this on, about an arm's "
+          "length away; follow each request until the next one appears.")
+    phases = []
+    live = camera.startswith(("picam", "usb", "mock"))
+    with open_source(camera, loop=not live, realtime=True) as src:  # a video file loops (for testing)
+        src.read()
+        for left in (3, 2, 1):
+            print(f"  starting in {left} ...", flush=True)
+            time.sleep(1)
+        for key, text, secs in CHECK_PLAN:
+            print(f">>> {text.upper() if key != 'straight' else text}", flush=True)
+            vals, missed, end = [], 0, time.monotonic() + secs
+            while time.monotonic() < end:
+                pf = ctx["pipe"].pose(src.read()[0])
+                if pf.faces == 1 and pf.landmarks is not None:
+                    vals.append(C.measures(pf.landmarks, c["mirrored_camera"]))
+                else:
+                    missed += 1
+            phases.append((key, vals, missed))
+    print()
+    summary = C.calibrate(ctx["cfg"], phases)
+    for line in summary["lines"]:
+        print(line)
+    return summary
 
 
 if __name__ == "__main__":
