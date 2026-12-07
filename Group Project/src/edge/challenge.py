@@ -282,9 +282,11 @@ def calibrate(cfg, phases):
     straight / turn_left / turn_right / smile in the order they were asked. Returns a dict with the
     measured values, the problems found, suggested config values and printable lines."""
     c = settings(cfg)
-    straight = [v for k, vals, _ in phases if k == "straight" for v in vals[len(vals) * 2 // 5:]]
+    # neutral values and still-face noise from the first "look straight" only: the later ones include
+    # the movement back from a turn, which is not noise
     first = next((vals for k, vals, _ in phases if k == "straight"), [])
     first = first[len(first) * 2 // 5:]
+    straight = first
     out = {"ok": False, "issues": [], "suggest": {}, "lines": []}
     issue, say = out["issues"].append, out["lines"].append
     if len(first) < 3:
