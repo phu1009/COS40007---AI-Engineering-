@@ -125,9 +125,11 @@ def test_mirrored_camera_swaps_left_and_right():
 
 
 def test_actions_are_random_and_distinct():
-    cfg = {**CFG, "challenge": {**CFG["challenge"], "steps": 2}}
+    cfg = {**CFG, "challenge": {**CFG["challenge"], "steps": 2, "actions": list(C.ACTIONS)}}
     seen = {tuple(C.Challenge(cfg, rng=random.Random(i)).actions) for i in range(60)}
     assert len(seen) == 6 and all(len(set(a)) == 2 for a in seen)
+    turns = {tuple(C.Challenge(CFG, rng=random.Random(i)).actions) for i in range(20)}
+    assert turns == {(C.TURN_LEFT, C.TURN_RIGHT), (C.TURN_RIGHT, C.TURN_LEFT)}
     assert len(C.Challenge(CFG).actions) == CFG["challenge"]["steps"]
 
 
@@ -181,7 +183,10 @@ def phase(key, turn=0.0, smile=0.0, n=30, jitter=0.01):
     return key, vals, 0
 
 
-def check(left=40, right=-40, smile=0.2, offset=0.0, cfg=CFG):
+SMILE_CFG = {**CFG, "challenge": {**CFG["challenge"], "actions": list(C.ACTIONS)}}
+
+
+def check(left=40, right=-40, smile=0.2, offset=0.0, cfg=SMILE_CFG):
     return C.calibrate(cfg, [phase("straight", offset), phase("turn_left", offset + left), phase("straight", offset),
                              phase("turn_right", offset + right), phase("straight", offset),
                              phase("smile", offset, smile)])
@@ -216,6 +221,11 @@ def test_calibration_without_a_face():
 
 def test_calibration_noise_ignores_the_way_back_from_a_turn():
     back = ("straight", [C.measures(landmarks(a)) for a in (40, 30, 20, 10, 0, 0, 0, 0, 0, 0)], 0)
-    out = C.calibrate(CFG, [phase("straight"), phase("turn_left", 40), back, phase("turn_right", -40),
+    out = C.calibrate(SMILE_CFG, [phase("straight"), phase("turn_left", 40), back, phase("turn_right", -40),
                             phase("straight"), phase("smile", smile=0.06)])
     assert out["noise"][0] < 0.02 and "smile_small" in out["issues"]
+
+
+def test_calibration_ignores_the_smile_when_it_is_not_used():
+    out = check(smile=0.01, cfg=CFG)
+    assert out["ok"], out["lines"]

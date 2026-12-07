@@ -18,7 +18,7 @@ movement is seen in time, when a second face appears, or when the face jumps bet
 swapped for another). Any failure ends the challenge; the attempt is then SPOOF_SUSPECTED.
 
 Limits (also in docs/edge/evaluation.md): a video of the real person that happens to show the asked
-movements in the asked order can pass (1 in 6 for 2 random steps out of 3 actions); injected camera
+movements in the asked order can pass (1 in 2 with the two turns, 1 in 6 with smile too); injected camera
 streams are out of scope here. The challenge adds a few seconds to every attempt, so its benefit
 (APCER for replayed videos) and its cost (BPCER, time) are measured with src/edge/collect.py.
 
@@ -58,7 +58,7 @@ NO_NEUTRAL = "NO_NEUTRAL"
 TECH_ERROR = "TECH_ERROR"
 HINT = "Follow the instruction under the camera: turn or smile when asked."
 
-DEFAULTS = {"actions": list(ACTIONS), "steps": 2, "turn_yaw": 0.25, "smile_gain": 0.08, "smile_max_yaw": 0.12,
+DEFAULTS = {"actions": [TURN_LEFT, TURN_RIGHT], "steps": 2, "turn_yaw": 0.25, "smile_gain": 0.08, "smile_max_yaw": 0.12,
             "confirm_frames": 2,
             "neutral_frames": 3, "neutral_yaw": 0.15, "first_neutral_yaw": 0.3, "action_timeout_s": 4.0,
             "neutral_timeout_s": 3.0, "max_jump": 0.5, "max_scale": 1.5, "smooth_frames": 3,
@@ -294,11 +294,17 @@ def calibrate(cfg, phases):
         say("No face measured while looking straight: check the light and the camera position, then retry.")
         return out
     b_yaw, b_mouth = statistics.median(v[0] for v in first), statistics.median(v[1] for v in first)
-    n_yaw = statistics.pstdev(v[0] for v in straight)
-    n_mouth = statistics.pstdev(v[1] / b_mouth for v in straight)
+    # robust spread (1.4826 x median absolute deviation): a few jumpy frames do not count as noise
+    n_yaw = 1.4826 * statistics.median(abs(v[0] - b_yaw) for v in straight)
+    n_mouth = 1.4826 * statistics.median(abs(v[1] / b_mouth - 1) for v in straight)
     out.update(neutral=(b_yaw, b_mouth), noise=(n_yaw, n_mouth))
     say(f"Looking straight: yaw {b_yaw:+.2f} (0 = facing the camera), still-face noise yaw +-{n_yaw:.3f}, "
         f"mouth +-{100 * n_mouth:.1f} %")
+    for key, vals, missed in phases:
+        if vals:
+            ys, ms = [v[0] for v in vals], [100 * (v[1] / b_mouth - 1) for v in vals]
+            say(f"    {key:10s} {len(vals):3d} frames ({missed} missed): yaw {min(ys):+.2f}..{max(ys):+.2f}, "
+                f"mouth {min(ms):+.0f}..{max(ms):+.0f} %")
     if abs(b_yaw) > 0.2:
         issue("not_facing")
         say("  ! The face was already turned while 'looking straight': put the camera right above the screen "
@@ -346,7 +352,9 @@ def calibrate(cfg, phases):
     straight_smile = [gi for di, gi in zip(d, g) if abs(di) < c["smile_max_yaw"]]
     peak = max(straight_smile, default=0.0)
     out["peaks"] = {**peaks, SMILE: peak}
-    if peak >= c["smile_gain"]:
+    if SMILE not in c["actions"]:
+        say(f"Smile (not in challenge.actions): +{100 * peak:.0f} %, would need +{100 * c['smile_gain']:.0f} %")
+    elif peak >= c["smile_gain"]:
         say(f"Smile: +{100 * peak:.0f} %, needs +{100 * c['smile_gain']:.0f} % - OK")
     else:
         say(f"Smile: +{100 * peak:.0f} %, needs +{100 * c['smile_gain']:.0f} % - too small")

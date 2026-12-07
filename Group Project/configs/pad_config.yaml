@@ -28,8 +28,9 @@ decision:
   lockout_minutes: 5
 challenge:                # active liveness after the passive check passed: random head turns / smile
   enabled: false          # off until measured on the Pi (docs/edge/evaluation.md); try: --set challenge.enabled=true
-  actions: [turn_left, turn_right, smile]
-  steps: 2                # random actions per attempt, no repeats: 6 possible orders
+  actions: [turn_left, turn_right]   # smile left out: on the Pi webcam a broad smile moved the mouth
+                          # landmarks only +2-6 % (selftest --challenge-check, 08/12/2026); add it back if it measures
+  steps: 2                # random actions per attempt, no repeats: 2 orders with turns only (6 with smile)
   turn_yaw: 0.25          # turn: nose offset from the eye midpoint vs neutral, in eye distances (about 30 deg)
   smile_gain: 0.08        # smile: mouth width / eye distance at least 8 % above neutral (photos: broad smile +6-12 %)
   smile_max_yaw: 0.12     # a smile only counts with the head straight (turning changes the mouth / eye ratio)
