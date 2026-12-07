@@ -51,4 +51,5 @@ tests/               Automated tests
 - Group Task 1 report: `docs/task1/`
 - Raspberry Pi edge service – setup and run guide: `docs/edge/raspberry-pi-3-setup.md`
 - Liveness evaluation on the Pi (APCER / BPCER, thresholds, active challenge): `docs/edge/evaluation.md`
+- Web login + backend (password, Pi face check, signed-result verification, one-time-code fallback): `docs/backend/web-login.md`
 - Retraining & monitoring pipeline (Group Task 3): `docs/mlops/README.md`, dashboard `monitoring/reports/monitoring_dashboard.html`

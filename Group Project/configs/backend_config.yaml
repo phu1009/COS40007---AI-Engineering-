@@ -1,0 +1,23 @@
+# Backend + web login (src/backend, docs/backend/web-login.md)
+config_version: 1
+device:
+  url: http://asl-pi.local:8000     # the Pi edge service; its key is pinned with `src.backend.admin trust-device`
+  timeout_s: 4                      # HTTP timeout for one call to the Pi
+login:
+  password_failures_lock: 5         # wrong passwords in a row before the account is locked
+  lock_minutes: 15
+  face_attempts: 3                  # face checks per login (RETRY / technical failure can be repeated)
+  face_wait_s: 30                   # a face check that has not finished by then counts as a technical failure
+  nonce_ttl_s: 120                  # a signed result must come back within this time of the nonce
+  max_clock_skew_s: 300             # result timestamp vs backend clock
+  ip_attempts_per_15min: 30         # password attempts per client address
+otp:
+  enabled: true                     # fallback when the camera / Pi cannot give a decision (never after a spoof)
+  digits: 6
+  ttl_s: 300
+  tries: 3
+  outbox: logs/backend/otp_outbox.log   # prototype delivery: the code is written here and to the console
+session:
+  minutes: 30
+storage:
+  db: userdata/backend.db           # accounts, pinned device, audit (git-ignored, no images)
