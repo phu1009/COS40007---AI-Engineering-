@@ -212,3 +212,10 @@ def test_calibration_warns_when_the_camera_is_not_in_front():
 def test_calibration_without_a_face():
     out = C.calibrate(CFG, [("straight", [], 40)])
     assert out["issues"] == ["no_face"] and not out["ok"]
+
+
+def test_calibration_noise_ignores_the_way_back_from_a_turn():
+    back = ("straight", [C.measures(landmarks(a)) for a in (40, 30, 20, 10, 0, 0, 0, 0, 0, 0)], 0)
+    out = C.calibrate(CFG, [phase("straight"), phase("turn_left", 40), back, phase("turn_right", -40),
+                            phase("straight"), phase("smile", smile=0.06)])
+    assert out["noise"][0] < 0.02 and "smile_small" in out["issues"]
