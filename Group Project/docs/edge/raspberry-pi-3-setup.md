@@ -122,11 +122,16 @@ python -m src.edge.app --camera usb             # USB webcam (usb:1 for /dev/vid
 On your laptop or phone (same Wi-Fi) open **http://asl-pi.local:8000**. Click **Start check**
 (or press Enter in the SSH window) and look at the camera for about 2 seconds.
 
-**Privacy mode (default).** As designed in Group Task 1 (DD1, DD7), the camera switches on only when an
-attempt starts and off again when it ends; frames are processed only during the attempt and no image
-leaves the Pi – the page shows status, hints and the result, not the camera. For development, add
-`--preview`: the camera stays on and the page shows the annotated video (images then travel over the
-network, so do not use it for real logins).
+**Camera view (default).** The page shows the live camera like a mirror, with the face box and its
+liveness score, so people can place their face, follow the challenge requests and see what is being
+checked. The camera runs while a browser shows the view or a check runs, and switches off 30 s after
+the last viewer left (`runtime.camera_idle_off_s`). Frames go only to browsers on the same network
+(plain HTTP, no password: use the team's own hotspot, not a shared Wi-Fi), they are never stored, and no
+image is sent to a cloud service.
+
+**Privacy mode (`--privacy`).** The Group Task 1 design (DD1, DD7): the camera switches on only when an
+attempt starts and off again when it ends, and no image leaves the Pi – the page shows status, hints and
+the result, not the camera. Use it where people must not be filmed or the network is shared.
 
 **Signed results.** On first start the Pi creates its own Ed25519 key (`keys/device_ed25519.pem`, readable
 only by its owner, never committed). Every result is signed with it and carries the `session_id` and
@@ -159,13 +164,17 @@ After 3 failed attempts in a row the check locks for 5 minutes (`retry_limit`, `
 `configs/pad_config.yaml`). Every attempt is appended to `logs/attempts.jsonl` – decision, score, frame
 counts, timings, model and config version, no images. Stop the service with Ctrl+C.
 
-Other options: `--preview` (camera view, development only), `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window on the Pi's own screen; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).
+Other options: `--privacy` (no camera image on the page, see above), `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window on the Pi's own screen; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).
 
 **Registered users (config v7).** The page also has a *Register* tab and a *User ID* field for login, so
 the Pi checks *who* is there as well as *whether* the face is live: `PASS` then needs both. Run
 `python -m src.edge.fetch_models` once to get the SFace model, then see
 [`user-registration.md`](user-registration.md) for the rules, the API, the data files and how to delete a
 user (`python -m src.edge.users list | delete USER_ID`). An empty User ID keeps the liveness-only check.
+
+**Active challenge (config v8, off by default).** With `--set challenge.enabled=true` the Pi asks for two
+random movements (turn left / turn right / smile) after the passive check passes. Tune and measure it
+first: [`evaluation.md`](evaluation.md), section 5.
 
 ## 7. Measure latency and resources (for the report)
 
@@ -260,10 +269,14 @@ The green LED blinks quickly while an attempt is running.
 
 - The model is the **pre-trained MiniFASNet baseline** from Minivision (Apache-2.0), not yet a model trained
   on the project data (CelebA-Spoof / Replay-Attack). It is the Sprint 2 baseline the team model is compared to.
-- `threshold: 0.50` is a placeholder. The final value must be chosen on validation data (BPCER ≤ 5 %).
+- `threshold: 0.50` is a placeholder. The final value must be chosen on validation data (BPCER ≤ 5 %):
+  record the team's attempts and attacks with `src.edge.collect` and read `src.edge.evaluate`
+  ([`evaluation.md`](evaluation.md)).
 - The Pi 3 camera and lighting differ from the training data (domain gap): test with the team's own
   live and attack recordings and report the results separately.
-- Done on the Pi: privacy mode and signed, nonce-bound results. Not yet implemented (Sprint 3): the
+- Done on the Pi: camera view (default) or privacy mode, and signed, nonce-bound results. The camera
+  view is unencrypted on the local network; a deployment would serve the page over HTTPS with a login,
+  or use `--privacy`. Not yet implemented (Sprint 3): the
   backend that issues nonces and verifies results, and HTTPS between Pi and backend. Anyone on the same
   network can start an attempt, but cannot forge a result; do not expose port 8000 to the internet.
 - Face recognition (config v7) uses the pre-trained SFace model with its LFW threshold 0.363; it has not
@@ -282,6 +295,9 @@ The green LED blinks quickly while an attempt is running.
 | `src/edge/pipeline.py` | Per-frame pipeline: detect → quality → PAD |
 | `src/edge/vision.py` | YuNet detector, quality checks, Silent-Face crop, MiniFASNet ONNX ensemble |
 | `src/edge/decision.py` | Attempt aggregation, decision rules, retry limiter (fail closed) |
+| `src/edge/challenge.py` | Active challenge: random head turns / smile from the face landmarks (config `challenge`) |
+| `src/edge/collect.py`, `src/edge/evaluate.py` | Record labelled attempts on the Pi; APCER / BPCER / threshold report |
+| `docs/edge/evaluation.md` | Evaluation protocol, how to read the report, how to tune the challenge |
 | `src/edge/signing.py` | Device Ed25519 key, signed results, `verify()` for the backend |
 | `src/edge/identity.py` | Registration and login by user (1:1 / 1:N) after the liveness decision |
 | `src/edge/recognition.py` | Face alignment, SFace embeddings, matching, head pose |
@@ -299,3 +315,4 @@ The green LED blinks quickly while an attempt is running.
 | `scripts/setup_pi.sh`, `scripts/install_service.sh` | One-time install; autostart with systemd |
 | `tests/test_edge_decision.py` | CI tests for the decision rules |
 | `tests/test_edge_identity.py` | CI tests for registration, matching, the encrypted store and per-user lockout |
+| `tests/test_edge_challenge.py`, `tests/test_edge_evaluate.py` | CI tests for the challenge rules and the report metrics |

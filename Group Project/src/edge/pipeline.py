@@ -36,6 +36,37 @@ class EdgePipeline:
         }
         self.model_version = f'{cfg["model"]["name"]}@{cfg["model"]["version"]}'
         self.config_version = cfg["config_version"]
+        self.det_path = det
+        self.refiner = None
+        if (cfg.get("challenge") or {}).get("enabled"):
+            self._make_refiner()
+
+    def _make_refiner(self):
+        width = int((self.cfg.get("challenge") or {}).get("refine_width", 160))
+        if width > 0:
+            self.refiner = YuNetDetector(ROOT / self.det_path["path"], width,
+                                         self.quality.get("detector_score", 0.7))
+        return self.refiner
+
+    def pose(self, frame):
+        """Challenge frames (src/edge/challenge.py): faces and the main face's landmarks, no PAD.
+        The landmarks of the 240-px detection jitter too much for a head turn or a smile, so they are
+        re-detected on a crop around the face (1.6x the box, scaled to `refine_width` px)."""
+        from .challenge import PoseFrame
+        from .recognition import face_roi
+
+        t0 = time.perf_counter()
+        faces = self.detector.detect(frame)
+        if not faces:
+            return PoseFrame(0, ms=(time.perf_counter() - t0) * 1000)
+        face, lm = faces[0], faces[0].landmarks
+        refiner = self.refiner or self._make_refiner()
+        if refiner is not None:
+            roi, (x0, y0) = face_roi(frame, face.box, 1.6)
+            found = refiner.detect(roi) if roi.size else []
+            if found:
+                lm = found[0].landmarks + (x0, y0)
+        return PoseFrame(len(faces), face.box, lm, (time.perf_counter() - t0) * 1000)
 
     def process(self, frame, profile=None):
         """Return (FrameObservation, main face or None, quality metrics).

@@ -50,4 +50,5 @@ tests/               Automated tests
 - Project documentation: `docs/Project_Documentation.docx` (Markdown copy: `docs/project-documentation.md`)
 - Group Task 1 report: `docs/task1/`
 - Raspberry Pi edge service – setup and run guide: `docs/edge/raspberry-pi-3-setup.md`
+- Liveness evaluation on the Pi (APCER / BPCER, thresholds, active challenge): `docs/edge/evaluation.md`
 - Retraining & monitoring pipeline (Group Task 3): `docs/mlops/README.md`, dashboard `monitoring/reports/monitoring_dashboard.html`

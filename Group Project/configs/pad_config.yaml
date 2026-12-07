@@ -1,6 +1,6 @@
 # Versioned runtime configuration for the anti-spoofing (PAD) check.
 # Any change here is committed and released with a new config_version.
-config_version: 7
+config_version: 8
 model:
   name: minifasnet-baseline
   version: 0.1.0          # pad-model vMAJOR.MINOR.PATCH
@@ -26,6 +26,20 @@ decision:
   attempt_timeout_s: 5
   retry_limit: 3
   lockout_minutes: 5
+challenge:                # active liveness after the passive check passed: random head turns / smile
+  enabled: false          # off until measured on the Pi (docs/edge/evaluation.md); try: --set challenge.enabled=true
+  actions: [turn_left, turn_right, smile]
+  steps: 2                # random actions per attempt, no repeats: 6 possible orders
+  turn_yaw: 0.25          # turn: nose offset from the eye midpoint vs neutral, in eye distances (about 30 deg)
+  smile_gain: 0.08        # smile: mouth width / eye distance at least 8 % above neutral (photos: broad smile +6-12 %)
+  confirm_frames: 2       # consecutive frames that must show the movement (or the wrong one)
+  neutral_frames: 3       # frames looking straight before each request; the first ones set the neutral values
+  neutral_yaw: 0.15
+  action_timeout_s: 4
+  neutral_timeout_s: 3
+  max_jump: 0.5           # face centre may move at most this many face widths between frames (photo swap)
+  refine_width: 160       # landmarks re-detected on a crop around the face at this width (0 = off)
+  mirrored_camera: false  # true if the camera delivers a mirror image (swaps left and right)
 preprocessing:
   face_detector: yunet
   detector_model:
@@ -45,6 +59,8 @@ runtime:
   opencv_threads: 2       # with 240-px detection and V2 alone the pipeline keeps up with the 12.9-fps webcam (row F)
   camera_width: 640
   camera_height: 480
+  camera_idle_off_s: 30   # camera view: camera off this long after the last browser stopped watching
+  mirror_view: true       # camera view shown like a mirror (turning left moves the face left)
 recognition:              # who is it? - runs only after the liveness check passed (src/edge/identity.py)
   enabled: true           # false = liveness-only service, /register switched off
   model:

@@ -59,7 +59,8 @@ button,input{font:inherit;color:inherit}
 
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 384px;gap:40px;align-items:start;padding-top:28px;padding-bottom:40px}
 
-/* camera window: black, square-cornered; nothing is drawn over the preview image except its rim */
+/* camera window: black, square-cornered; over the live view only its rim and, during the challenge,
+   an arrow or smile at the side (never over the face) */
 .lens{position:relative;width:min(100%,calc((100vh - 220px) * 4 / 3));min-width:min(100%,480px);aspect-ratio:4/3;
   background:var(--black);overflow:hidden;border-radius:4px}
 .lens::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
@@ -68,13 +69,14 @@ button,input{font:inherit;color:inherit}
 .lens svg{position:absolute;inset:0;width:100%;height:100%}
 .bracket{fill:none;stroke:#7A7778;stroke-width:2;stroke-linecap:round}
 .oval{fill:none;stroke:#7A7778;stroke-width:1.5;stroke-dasharray:4 6;transition:opacity .3s}
-.lens[data-state=running] .oval,.lens[data-state=matching] .oval{stroke-dasharray:none;opacity:.5}
+.lens[data-state=running] .oval,.lens[data-state=matching] .oval,.lens[data-state=challenge] .oval{stroke-dasharray:none;opacity:.5}
 .lens[data-state=result] .oval,.lens[data-state=locked] .oval{opacity:.25;stroke-dasharray:none}
 .tick{stroke:rgba(255,255,255,.16);stroke-width:4;stroke-linecap:round;transition:stroke .15s}
 .tick.on{stroke:var(--tick,#FFFFFF)}
 .icon{fill:none;stroke:var(--icon,#FFFFFF);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
 .icon .dotfill{fill:var(--icon,#FFFFFF);stroke:none}
 .lens.image .bracket,.lens.image .oval,.lens.image .tick,.lens.image .icon{display:none}
+.lens.image[data-state=challenge] .icon{display:inline;filter:drop-shadow(0 0 3px rgba(0,0,0,.9))}
 .pop{animation:pop .3s ease-out both;transform-origin:200px 140px}
 @keyframes pop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
 
@@ -177,7 +179,7 @@ h2{margin:0;font:500 18px/1.3 var(--head)}
 <main class="wrap layout">
   <section aria-label="Camera">
     <div class="lens" id="lens" data-state="idle">
-      <img id="cam" alt="Live camera preview" hidden>
+      <img id="cam" alt="Live camera view" hidden>
       <svg viewBox="0 0 400 300" aria-hidden="true">
         <path class="bracket" d="M18 46V18H46M354 18H382V46M382 254V282H354M46 282H18V254"/>
         <ellipse class="oval" cx="200" cy="140" rx="74" ry="96"/>
@@ -278,6 +280,9 @@ const ICON = {
   retry: '<path d="M200 110v34"/><circle class="dotfill" cx="200" cy="164" r="5"/>',
   tech: '<path d="M176 140h48"/>',
   locked: '<rect x="178" y="134" width="44" height="34" rx="3"/><path d="M188 134v-10a12 12 0 0 1 24 0v10"/>',
+  turn_left: '<path d="M230 140h-58M196 116l-24 24 24 24"/>',   // the person's left = the screen's left
+  turn_right: '<path d="M170 140h58M204 116l24 24-24 24"/>',
+  smile: '<circle class="dotfill" cx="182" cy="114" r="6"/><circle class="dotfill" cx="218" cy="114" r="6"/><path d="M170 140q30 34 60 0"/>',
 };
 const FRESH_MS = 20000;
 let S = {}, tab = 'login', lastSeen = undefined, shownAt = 0, ticksN = 0, ticksKey = '', usersSeen = -1;
@@ -375,10 +380,10 @@ function drawTicks(n) {
   $('ticks').innerHTML = out.join('');
 }
 function lightTicks(k) { [...$('ticks').children].forEach((t, i) => t.classList.toggle('on', i < k)); }
-function setIcon(name, color) {
-  const g = $('icon'), key = name ? name + color : '';
+function setIcon(name, color, place) {  // place: SVG transform, e.g. to the side of the live view
+  const g = $('icon'), key = name ? name + color + (place || '') : '';
   if (g.dataset.key === key) return;
-  g.dataset.key = key; g.innerHTML = name ? ICON[name] : '';
+  g.dataset.key = key; g.innerHTML = !name ? '' : place ? `<g transform="${place}">${ICON[name]}</g>` : ICON[name];
   g.style.setProperty('--icon', color || '#FFFFFF');
   g.classList.remove('pop'); if (name) { void g.getBBox(); g.classList.add('pop'); }
 }
@@ -390,7 +395,8 @@ function subline(r) {
   switch (r.decision) {
     case 'PASS': return who ? `${who}, face match ${fmt(id.score, 3)}` : `Live face, score ${fmt(r.score_live, 2)}`;
     case 'ENROLLED': return `${id.user_id} can now log in with this face.`;
-    case 'SPOOF_SUSPECTED': return `Live score ${fmt(r.score_live, 2)} is below ${fmt(r.threshold, 2)}.`;
+    case 'SPOOF_SUSPECTED': return r.reason === 'CHALLENGE_FAILED' && r.challenge ? r.challenge.detail
+                                   : `Live score ${fmt(r.score_live, 2)} is below ${fmt(r.threshold, 2)}.`;
     case 'NO_MATCH': return id.claimed_user ? `This face does not match ${id.claimed_user}.` : 'This face matches no registered person.';
     case 'TECH_FAILURE': return r.reason || 'The check stopped.';
     default: return r.hint || r.reason || '';
@@ -409,13 +415,22 @@ function render(s) {
              r.decision === 'ENROLLED' ? 'good' : 'bad');
   }
   const fresh = r && shownAt && Date.now() - shownAt < FRESH_MS;
-  const cameraNote = s.preview ? 'Preview: the video is sent to this browser.' : 'Camera off between checks.';
+  const cameraNote = s.preview ? 'Live view on this network only, not recorded.' : 'Camera off between checks.';
   let state = 'idle', word = 'Ready', text = 'Press Start check, then look into the camera.', meta = cameraNote,
       tone = 'var(--pass)', wordTone = 'var(--black)', rim = '', tick = '';
   if (r && !fresh) text = `Last check: ${(VERDICT[r.decision] || [r.decision])[0]}, ${timeOf(r)}.`;
   drawTicks(s.attempt_running && s.attempt_needed ? s.attempt_needed : (ticksN || 12));
 
-  if (s.attempt_running) {
+  if (s.attempt_running && s.challenge) {  // active check: one request at a time, icon in the camera window
+    const c = s.challenge, acting = c.phase === 'action';
+    state = 'challenge'; word = c.title; text = c.prompt;
+    meta = `<span class="segs" role="img" aria-label="request ${c.step} of ${c.steps}">${Array.from({length: c.steps},
+             (_, i) => `<i${i < c.completed ? ' class="on"' : ''}></i>`).join('')}</span>`;
+    const side = {turn_left: 'translate(-135 0)', turn_right: 'translate(135 0)',
+                  smile: 'translate(338 248) scale(.6) translate(-200 -140)'};  // bottom-right corner
+    tone = 'var(--black)'; lightTicks(ticksN);
+    setIcon(acting ? c.action : null, '#FFFFFF', lens.classList.contains('image') ? side[c.action] : '');
+  } else if (s.attempt_running) {
     const matching = s.hint === 'Matching face...';
     state = matching ? 'matching' : 'running';
     word = matching ? 'Matching face' : (s.purpose === 'enroll' ? 'Registering' : 'Checking');
@@ -432,7 +447,10 @@ function render(s) {
     lightTicks(ticksN); setIcon(t, TONE[t][0]);
   } else if (s.camera_error) {
     word = 'Camera problem'; text = s.camera_error; tone = wordTone = 'var(--red-ink)'; lightTicks(0); setIcon(null);
-  } else { lightTicks(0); setIcon(null); }
+  } else {
+    if (s.preview && !s.camera_on) text = 'Starting the camera…';
+    lightTicks(0); setIcon(null);
+  }
 
   lens.dataset.state = state;
   lens.style.setProperty('--rim', rim || 'transparent');
@@ -460,6 +478,11 @@ function renderFacts(r) {
     ['Face match', id.score == null ? '–' : `${fmt(id.score, 3)} <small>min ${fmt(id.threshold, 3)}</small>`],
     ['Samples', id.samples == null ? '–' : `${id.samples}${id.embed_ms != null ? `<small> in ${Math.round(id.embed_ms)} ms</small>` : ''}`],
   );
+  if (r.challenge) {
+    const c = r.challenge, names = (c.actions || []).map(a => ({turn_left: 'turn left', turn_right: 'turn right'}[a] || a));
+    f.push(['Challenge', !c.run ? 'Not run' : c.passed ? `Passed <small>${esc(names.join(', '))}</small>`
+                         : `Failed <small>at ${esc(names[(c.steps || []).length - 1] || '')}</small>`]);
+  }
   f.push(['Signed', r.signature ? `<span title="Device key ${esc(r.key_id)}">Ed25519</span>` : 'No']);
   if ($('facts').dataset.key !== r.attempt_id) {
     $('facts').innerHTML = f.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
@@ -488,7 +511,8 @@ function renderChrome(s) {
     ['Frame rate', `${fmt(s.fps, 1)} fps`], ['Face detection', `${fmt(s.detect_ms, 0)} ms`],
     ['Liveness model', `${fmt(s.pad_ms, 0)} ms`], ['CPU', s.cpu_temp_c == null ? '–' : `${fmt(s.cpu_temp_c, 0)} °C`],
     ['Power', power, thr && thr !== '0x0'], ['Camera', s.camera_on ? 'On' : 'Off'],
-    ['Mode', s.preview ? 'Preview' : 'Privacy'], ['Liveness', esc(s.model_version)],
+    ['Mode', s.preview ? 'Camera view' : 'Privacy'], ['Challenge', s.challenge_enabled ? 'On' : 'Off'],
+    ['Liveness', esc(s.model_version)],
     ['Recognition', s.recognition ? esc(s.recognition_model) : 'Off'], ['Config', `v${esc(s.config_version)}`],
   ];
   $('device').innerHTML = d.map(([k, v, w]) => `<div${w ? ' class="warn"' : ''}><dt>${k}</dt><dd>${v}</dd></div>`).join('');
