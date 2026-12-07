@@ -1,0 +1,323 @@
+"""Login flow of the backend (Group Task 1 login sequence):
+
+  1. password      the user name and password are checked (scrypt); wrong passwords lock the account
+  2. face          the backend issues a nonce and asks the Pi for a 1:1 face check of this account's
+                   registered face (POST /attempt with session_id + nonce + user_id)
+  3. verify        the Pi's signed result is checked (security.check_result) and its nonce marked used
+  4. decide        PASS -> signed in; SPOOF_SUSPECTED / NO_MATCH -> may try again, never the fallback;
+                   RETRY / TECH_FAILURE / Pi unreachable -> try again, then the one-time-code fallback
+  5. audit         every step is written to the audit table - without images
+
+The flow runs in memory (one Login per browser login); accounts, the pinned device, used nonces and the
+audit trail are in BackendStore. HTTP lives in app.py; this module is tested without network or camera.
+"""
+
+import collections
+import secrets
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import security as S
+from .pi_client import PiUnavailable
+
+FACE_PENDING, RETRY, OTP_OFFERED, OTP_SENT, SIGNED_IN, FAILED = (
+    "face_pending", "retry", "otp_offered", "otp_sent", "signed_in", "failed")
+SECURITY_FAILS = ("SPOOF_SUSPECTED", "NO_MATCH")  # a face was shown and rejected: no fallback
+
+
+@dataclass
+class Login:
+    id: str
+    username: str
+    face_user_id: str | None
+    ip: str
+    created: float
+    state: str = FACE_PENDING
+    message: str = ""
+    hint: str = ""
+    nonce: str | None = None
+    issued_at: float = 0.0
+    attempt_id: str | None = None
+    face_tries: int = 0
+    security_fail: bool = False
+    result: dict | None = None          # summary of the last verified result (no images)
+    otp_digest: str | None = None
+    otp_salt: str = ""
+    otp_expires: float = 0.0
+    otp_tries: int = 0
+    session: str | None = None
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+
+def summarize(signed):
+    """What the page shows about a verified result."""
+    ident = signed.get("identity") or {}
+    ch = signed.get("challenge") or {}
+    return {"decision": signed.get("decision"), "reason": signed.get("reason"),
+            "score_live": signed.get("score_live"), "threshold": signed.get("threshold"),
+            "match_score": ident.get("score"), "match_threshold": ident.get("threshold"),
+            "challenge": ("+".join(ch.get("actions") or []) + (" passed" if ch.get("passed") else f" {ch.get('reason')}"))
+                         if ch.get("run") else None,
+            "duration_ms": signed.get("duration_ms"), "device_id": signed.get("device_id"),
+            "key_id": signed.get("key_id"), "model_version": signed.get("model_version"),
+            "attempt_id": signed.get("attempt_id"), "timestamp": signed.get("timestamp"),
+            "hint": signed.get("hint") or ""}
+
+
+class LoginService:
+    def __init__(self, cfg, store, pi, clock=time.time, root=Path(".")):
+        self.cfg, self.store, self.pi, self.clock = cfg, store, pi, clock
+        self.L, self.O = cfg["login"], cfg["otp"]
+        self.session_s = float(cfg["session"]["minutes"]) * 60
+        self.outbox = Path(root) / self.O.get("outbox", "logs/backend/otp_outbox.log")
+        self.logins, self.sessions = {}, {}
+        self.ip_hits = collections.defaultdict(collections.deque)
+        self.lock = threading.Lock()
+
+    # --- 1. password ---------------------------------------------------------------------------
+    def _ip_ok(self, ip):
+        now, hits = self.clock(), self.ip_hits[ip]
+        while hits and now - hits[0] > 900:
+            hits.popleft()
+        hits.append(now)
+        return len(hits) <= int(self.L["ip_attempts_per_15min"])
+
+    def password_step(self, username, password, ip="?"):
+        """(http status, body). A wrong user name and a wrong password get the same answer."""
+        username = (username or "").strip().lower()[:64]
+        if not self._ip_ok(ip):
+            self.store.audit("rate_limited", username, ip=ip)
+            return 429, {"message": "Too many attempts from this address. Wait 15 minutes."}
+        acc = self.store.account(username) if username else None
+        if acc is None:
+            S.check_password(password, S.DUMMY_HASH)
+            self.store.audit("password_failed", username or None, ip=ip, reason="unknown user")
+            return 401, {"message": "Wrong user name or password."}
+        now = self.clock()
+        if acc["locked_until"] > now:
+            mins = int((acc["locked_until"] - now) // 60) + 1
+            return 423, {"message": f"Account locked after failed attempts. Try again in {mins} min."}
+        if not S.check_password(password, acc["password_hash"]):
+            fails = acc["failed_passwords"] + 1
+            lock = now + float(self.L["lock_minutes"]) * 60 if fails >= int(self.L["password_failures_lock"]) else 0
+            self.store.update_account(username, failed_passwords=0 if lock else fails, locked_until=lock)
+            self.store.audit("password_failed", username, ip=ip, failures=fails, locked=bool(lock))
+            return 401, {"message": "Wrong user name or password."}
+        self.store.update_account(username, failed_passwords=0, locked_until=0)
+        login = Login(secrets.token_urlsafe(16), username, acc["face_user_id"], ip, now)
+        with self.lock:
+            self._expire()
+            self.logins[login.id] = login
+        self.store.audit("password_ok", username, ip=ip, login=login.id)
+        with login.lock:
+            if login.face_user_id:
+                self._start_face(login)
+            else:
+                self._offer_otp(login, "No face is registered for this account.")
+        return 200, self.public(login)
+
+    # --- 2. face -------------------------------------------------------------------------------
+    def _start_face(self, login):
+        login.nonce, login.issued_at = secrets.token_urlsafe(24), self.clock()
+        login.attempt_id, login.result, login.hint = None, None, ""
+        login.face_tries += 1
+        try:
+            status, body = self.pi.start_attempt(login.id, login.nonce, login.face_user_id)
+        except PiUnavailable as e:
+            self.store.audit("device_unavailable", login.username, error=str(e))
+            return self._after_failure(login, "The face check device is not reachable.", tech=True)
+        if status == 202:
+            login.attempt_id, login.state = body["attempt_id"], FACE_PENDING
+            login.message = "Look at the camera."
+            self.store.audit("face_started", login.username, attempt=login.attempt_id, try_no=login.face_tries)
+        elif status == 423:
+            login.face_tries = int(self.L["face_attempts"])  # the device locked this user: no more tries now
+            login.security_fail = True
+            self._fail(login, body.get("message") or "Face check locked on the device.")
+        elif status == 404:
+            self.store.audit("face_not_registered", login.username, face_user_id=login.face_user_id)
+            login.face_tries = int(self.L["face_attempts"])
+            self._after_failure(login, "This account's face is not registered on the device.", tech=True)
+        else:  # 409 busy, 503 recognition off, 400
+            self.store.audit("device_refused", login.username, status=status, message=body.get("message"))
+            self._after_failure(login, body.get("message") or f"The device answered {status}.", tech=True)
+
+    def _after_failure(self, login, message, tech=False, hint=""):
+        """Another try, the one-time-code fallback, or the end of this login."""
+        login.hint = hint
+        if login.face_tries < int(self.L["face_attempts"]):
+            login.state, login.message = RETRY, message
+        elif not login.security_fail and self.O.get("enabled", True):
+            self._offer_otp(login, message)
+        else:
+            self._fail(login, message)
+
+    def _fail(self, login, message):
+        login.state, login.message = FAILED, message
+        self.store.audit("login_failed", login.username, message=message, tries=login.face_tries)
+
+    def poll(self, login_id):
+        login = self.logins.get(login_id)
+        if login is None:
+            return 404, {"message": "Unknown or expired login. Start again."}
+        with login.lock:
+            if login.state == FACE_PENDING:
+                self._check_face(login)
+            body = self.public(login)
+            if login.state == FACE_PENDING:
+                body["device"] = self._device_status()
+            return 200, body
+
+    def _device_status(self):
+        try:
+            s = self.pi.status()
+        except PiUnavailable:
+            return {"reachable": False}
+        ch = s.get("challenge") or None
+        return {"reachable": True, "hint": s.get("hint") or "", "valid": s.get("attempt_valid"),
+                "needed": s.get("attempt_needed"), "camera_on": s.get("camera_on"),
+                "challenge": {k: ch.get(k) for k in ("title", "prompt", "step", "steps", "phase", "action")} if ch else None}
+
+    def _check_face(self, login):
+        try:
+            status, signed = self.pi.result(login.attempt_id)
+        except PiUnavailable as e:
+            self.store.audit("device_unavailable", login.username, error=str(e))
+            return self._after_failure(login, "The face check device stopped answering.", tech=True)
+        if status == 202:
+            if self.clock() - login.issued_at > float(self.L["face_wait_s"]):
+                self.store.audit("face_timeout", login.username, attempt=login.attempt_id)
+                return self._after_failure(login, "The face check took too long.", tech=True)
+            return None
+        if status != 200:
+            return self._after_failure(login, f"The device has no result ({status}).", tech=True)
+        self._judge(login, signed)
+
+    def _judge(self, login, signed):
+        problems = S.check_result(signed, self.store.device(), login.id, login.nonce, login.issued_at,
+                                  login.face_user_id, self.clock(), float(self.L["nonce_ttl_s"]),
+                                  float(self.L["max_clock_skew_s"]))
+        if not problems and not self.store.use_nonce(login.nonce):
+            problems = ["nonce already used (replayed result)"]
+        if problems:  # fail closed: an unverifiable result never signs anyone in, and no fallback
+            self.store.audit("result_rejected", login.username, attempt=login.attempt_id, problems=problems)
+            login.security_fail = True
+            login.face_tries = int(self.L["face_attempts"])
+            return self._fail(login, "The face check result could not be verified.")
+        login.result = summarize(signed)
+        decision = signed.get("decision")
+        self.store.audit("face_result", login.username, **{k: login.result[k] for k in
+                         ("decision", "reason", "score_live", "match_score", "attempt_id", "key_id")})
+        if decision == "PASS":
+            return self._sign_in(login, "face")
+        if decision in SECURITY_FAILS:
+            login.security_fail = True
+            msg = ("The camera saw a photo, screen or video, not a live face." if decision == "SPOOF_SUSPECTED"
+                   else "The face does not match this account.")
+            if signed.get("reason") == "CHALLENGE_FAILED":
+                msg = "The requested head movement was not seen."
+            return self._after_failure(login, msg)
+        if decision == "RETRY":
+            return self._after_failure(login, "The face check could not decide.", hint=signed.get("hint") or "")
+        return self._after_failure(login, "The face check had a technical problem.", tech=True)
+
+    def retry_face(self, login_id):
+        login = self.logins.get(login_id)
+        if login is None:
+            return 404, {"message": "Unknown or expired login. Start again."}
+        with login.lock:
+            if login.state != RETRY:
+                return 409, {"message": "Nothing to retry."}
+            self._start_face(login)
+            return 200, self.public(login)
+
+    # --- 4. one-time-code fallback -------------------------------------------------------------
+    def _offer_otp(self, login, message):
+        if not self.O.get("enabled", True) or login.security_fail:
+            return self._fail(login, message)
+        login.state, login.message = OTP_OFFERED, message
+        self.store.audit("otp_offered", login.username, reason=message)
+
+    def send_otp(self, login_id):
+        login = self.logins.get(login_id)
+        if login is None:
+            return 404, {"message": "Unknown or expired login. Start again."}
+        with login.lock:
+            if login.state not in (OTP_OFFERED, OTP_SENT):
+                return 409, {"message": "A one-time code is not available for this login."}
+            code, salt = S.new_otp(int(self.O["digits"])), secrets.token_hex(8)
+            login.otp_digest, login.otp_salt = S.otp_digest(code, salt), salt
+            login.otp_expires, login.otp_tries = self.clock() + float(self.O["ttl_s"]), 0
+            login.state, login.message = OTP_SENT, "Enter the one-time code that was sent to you."
+            self._deliver(login.username, code)
+            self.store.audit("otp_sent", login.username)
+            return 200, self.public(login)
+
+    def _deliver(self, username, code):
+        """Prototype delivery (no SMS / e-mail service): the backend console and an outbox file."""
+        line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} one-time code for {username}: {code}"
+        print(f"[otp] {line}", flush=True)
+        self.outbox.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.outbox, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+    def verify_otp(self, login_id, code):
+        login = self.logins.get(login_id)
+        if login is None:
+            return 404, {"message": "Unknown or expired login. Start again."}
+        with login.lock:
+            if login.state != OTP_SENT:
+                return 409, {"message": "Request a one-time code first."}
+            if self.clock() > login.otp_expires:
+                login.state, login.message = OTP_OFFERED, "The code expired. Request a new one."
+                return 200, self.public(login)
+            login.otp_tries += 1
+            if S.otp_digest(str(code or "").strip(), login.otp_salt) == login.otp_digest:
+                self._sign_in(login, "one-time code")
+                return 200, self.public(login)
+            self.store.audit("otp_failed", login.username, tries=login.otp_tries)
+            if login.otp_tries >= int(self.O["tries"]):
+                self._fail(login, "Too many wrong codes. Start again.")
+            else:
+                login.message = f"Wrong code ({int(self.O['tries']) - login.otp_tries} tries left)."
+            return 200, self.public(login)
+
+    # --- 5. sessions ---------------------------------------------------------------------------
+    def _sign_in(self, login, method):
+        token = secrets.token_urlsafe(32)
+        with self.lock:
+            self.sessions[token] = {"username": login.username, "method": method, "created": self.clock(),
+                                    "expires": self.clock() + self.session_s, "result": login.result,
+                                    "ip": login.ip}
+        login.state, login.session, login.message = SIGNED_IN, token, f"Signed in with password + {method}."
+        self.store.audit("signed_in", login.username, method=method, ip=login.ip)
+
+    def session(self, token):
+        s = self.sessions.get(token or "")
+        if s and s["expires"] > self.clock():
+            acc = self.store.account(s["username"]) or {}
+            return {**s, "display_name": acc.get("display_name") or s["username"],
+                    "face_user_id": acc.get("face_user_id")}
+        self.sessions.pop(token or "", None)
+        return None
+
+    def logout(self, token):
+        s = self.sessions.pop(token or "", None)
+        if s:
+            self.store.audit("signed_out", s["username"])
+
+    def _expire(self):
+        now = self.clock()
+        for k in [k for k, v in self.logins.items() if now - v.created > 600]:
+            del self.logins[k]
+        for k in [k for k, v in self.sessions.items() if v["expires"] < now]:
+            del self.sessions[k]
+
+    def public(self, login):
+        """The login as the page sees it (no nonce, code or session token)."""
+        return {"login_id": login.id, "state": login.state, "message": login.message, "hint": login.hint,
+                "face_tries": login.face_tries, "face_attempts": int(self.L["face_attempts"]),
+                "can_retry": login.state == RETRY, "can_otp": login.state in (OTP_OFFERED, OTP_SENT),
+                "result": login.result, "stream_url": self.pi.stream_url if login.face_user_id else None}

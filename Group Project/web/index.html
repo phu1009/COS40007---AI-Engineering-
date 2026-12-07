@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in – Anti-Spoofing Login</title>
+<link rel="icon" href="data:,">
+<style>
+/* Same type and palette as the Pi page (src/edge/web/index.html): Barlow + Open Sans, Swinburne red / black /
+   white / charcoal. Fonts are served by the backend from src/edge/web/static/fonts (SIL OFL 1.1). */
+@font-face{font-family:Barlow;font-weight:300;font-display:swap;src:url(/static/fonts/barlow-latin-300-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Barlow;font-weight:300;font-display:swap;src:url(/static/fonts/barlow-vietnamese-300-normal.woff2) format("woff2");
+  unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(/static/fonts/barlow-latin-500-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(/static/fonts/barlow-vietnamese-500-normal.woff2) format("woff2");
+  unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:"Open Sans";font-weight:400;font-display:swap;src:url(/static/fonts/open-sans-latin-400-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Open Sans";font-weight:400;font-display:swap;src:url(/static/fonts/open-sans-vietnamese-400-normal.woff2) format("woff2");
+  unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:"Open Sans";font-weight:600;font-display:swap;src:url(/static/fonts/open-sans-latin-600-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Open Sans";font-weight:600;font-display:swap;src:url(/static/fonts/open-sans-vietnamese-600-normal.woff2) format("woff2");
+  unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+
+:root{
+  --white:#FFFFFF; --black:#000000; --red:#ED1C2E; --red-ink:#D9182A;
+  --charcoal:#3D3A3B; --light:#E7E7E8; --line:#8C8A8B; --pass:#1A7F45; --retry:#9A5700;
+  --head:Barlow,"Segoe UI",system-ui,sans-serif;
+  --text:"Open Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html{background:var(--white);color:var(--black);font:16px/1.5 var(--text);-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--black);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{width:100%;max-width:1120px;margin:0 auto;padding:0 32px}
+
+.mast{border-bottom:1px solid var(--light)}
+.mast .wrap{display:flex;align-items:center;gap:24px;min-height:96px;padding-top:14px;padding-bottom:14px}
+.logo{height:64px;width:auto;display:block}
+.logo:not([hidden])+.titles{padding-left:24px;border-left:1px solid var(--light)}
+.titles{flex:1;min-width:0}
+.titles h1{margin:0;font:300 30px/1.1 var(--head)}
+.titles p{margin:4px 0 0;color:var(--charcoal);font-size:14px}
+
+/* the three steps of a login: a real sequence, so they are numbered */
+.steps{display:flex;gap:0;margin:0 0 28px;padding:0;list-style:none;counter-reset:s}
+.steps li{flex:1;padding:10px 0 0;border-top:3px solid var(--light);font:500 15px/1.3 var(--head);color:var(--line);
+  counter-increment:s}
+.steps li::before{content:counter(s) "  ";font-variant-numeric:tabular-nums}
+.steps li+li{margin-left:6px}
+.steps li.done{border-color:var(--black);color:var(--black)}
+.steps li.now{border-color:var(--red);color:var(--black)}
+
+main .wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:40px;align-items:start;padding-top:32px;padding-bottom:48px}
+
+/* camera window: the Pi's live view during the face step */
+.lens{position:relative;background:var(--black);aspect-ratio:4/3;overflow:hidden;border:3px solid var(--black)}
+.lens img{width:100%;height:100%;object-fit:cover;display:block}
+.lens svg{position:absolute;inset:0;width:100%;height:100%}
+.lens .oval{fill:none;stroke:#FFFFFF;stroke-width:2.5;stroke-dasharray:6 10;opacity:.75}
+.lens[data-s=pass]{border-color:var(--pass)}
+.lens[data-s=fail]{border-color:var(--red)}
+.status{display:flex;gap:12px;align-items:baseline;margin-top:16px;min-height:54px}
+.status i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--line);transform:translateY(-2px)}
+.status[data-s=busy] i{background:var(--black)}
+.status[data-s=pass] i{background:var(--pass)}
+.status[data-s=fail] i{background:var(--red)}
+.status[data-s=retry] i{background:var(--retry)}
+.status b{font:500 22px/1.2 var(--head)}
+.status[data-s=fail] b{color:var(--red-ink)}
+.status span{color:var(--charcoal)}
+.segs{display:inline-flex;gap:3px;margin-left:4px;vertical-align:middle}
+.segs i{width:7px;height:14px;background:var(--light);border-radius:0;transform:none}
+.segs i.on{background:var(--black)}
+
+.panel{border:1px solid var(--light)}
+.panel h2{margin:0;padding:18px 24px;border-bottom:1px solid var(--light);font:500 20px/1.2 var(--head)}
+.panel .body{padding:22px 24px 24px}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+input[type=text],input[type=password]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:0;background:var(--white)}
+input:focus{outline:2px solid var(--black);outline-offset:0;border-color:var(--black)}
+.field+.field{margin-top:16px}
+.btn{display:block;width:100%;margin-top:18px;padding:12px 16px;border:0;background:var(--red-ink);color:var(--white);
+  font:500 17px/1.2 var(--head);cursor:pointer}
+.btn:hover{background:#B51423}
+.btn.alt{background:var(--white);color:var(--black);border:1px solid var(--black)}
+.btn.alt:hover{background:var(--light)}
+.btn:disabled{background:var(--light);color:var(--line);cursor:default}
+.note{margin:14px 0 0;font-size:14px;color:var(--charcoal)}
+.msg{margin:0 0 4px;font-size:15px}
+.msg.err{color:var(--red-ink)}
+.code{letter-spacing:.35em;font:500 24px/1 var(--head);text-align:center}
+
+dl.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;margin:0}
+dl.facts dt{font-size:13px;color:var(--charcoal)}
+dl.facts dd{margin:2px 0 0;font:500 18px/1.25 var(--head);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+dl.facts dd small{font:400 13px var(--text);color:var(--charcoal)}
+.ok{color:var(--pass)}
+.activity{list-style:none;margin:0;padding:0;font-size:14px}
+.activity li{display:flex;gap:14px;padding:7px 0;border-top:1px solid var(--light)}
+.activity time{flex:none;width:68px;color:var(--charcoal);font-variant-numeric:tabular-nums}
+
+/* signed in: no camera, one column */
+main[data-step=home] .cam{display:none}
+main[data-step=home] .wrap{grid-template-columns:minmax(0,720px);justify-content:center}
+footer{margin-top:auto}
+.legal{background:var(--black);color:#D6D4D5;font-size:13px}
+.legal .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;padding-top:14px;padding-bottom:14px}
+.legal b{color:var(--white);font-weight:600}
+
+@media (max-width:900px){
+  main .wrap{grid-template-columns:1fr;gap:24px;padding-top:20px}
+  .wrap{padding:0 18px}
+  .logo{height:48px}.logo:not([hidden])+.titles{padding-left:14px}
+  .titles h1{font-size:24px}
+  .cam{order:2}
+  main[data-step=password] .cam,main[data-step=code] .cam{display:none}  /* phones: camera only for the face step */
+}
+</style>
+</head>
+<body>
+<header class="mast">
+  <div class="wrap">
+    <img class="logo" id="logo" alt="Swinburne University of Technology" hidden>
+    <div class="titles">
+      <h1>Anti-Spoofing Login</h1>
+      <p>Password, then a live-face check on the Raspberry Pi camera</p>
+    </div>
+  </div>
+</header>
+
+<main id="main" data-step="password">
+  <div class="wrap">
+    <section class="cam" aria-label="Camera">
+      <div class="lens" id="lens">
+        <img id="cam" alt="Live camera view from the Raspberry Pi" hidden>
+        <svg id="placeholder" viewBox="0 0 400 300" aria-hidden="true"><ellipse class="oval" cx="200" cy="150" rx="74" ry="96"/></svg>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite">
+        <i></i><div><b id="sWord">Not signed in</b> <span id="sText">Your face is checked after the password.</span></div>
+      </div>
+    </section>
+
+    <section aria-label="Sign in">
+      <ol class="steps" id="steps"><li>Password</li><li>Face</li><li>Signed in</li></ol>
+
+      <div class="panel" id="pPassword">
+        <h2>Sign in</h2>
+        <form class="body" id="fPassword" autocomplete="on">
+          <p class="msg err" id="pwMsg" hidden></p>
+          <div class="field"><label for="user">User name</label>
+            <input type="text" id="user" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+          <div class="field"><label for="pw">Password</label>
+            <input type="password" id="pw" autocomplete="current-password" required></div>
+          <button class="btn" id="bLogin">Continue</button>
+          <p class="note">Next, look at the camera: the Raspberry Pi checks that a live person, not a photo or a screen, is there.</p>
+        </form>
+      </div>
+
+      <div class="panel" id="pFace" hidden>
+        <h2 id="faceTitle">Face check</h2>
+        <div class="body">
+          <p class="msg" id="faceMsg"></p>
+          <p class="note" id="faceHint" hidden></p>
+          <button class="btn" id="bRetry" hidden>Try again</button>
+          <button class="btn alt" id="bOtp" hidden>Send a one-time code instead</button>
+          <form id="fOtp" hidden>
+            <div class="field"><label for="otp">One-time code</label>
+              <input type="text" class="code" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></div>
+            <button class="btn" id="bVerify">Verify code</button>
+            <p class="note">Prototype: the code is written to the backend console, in place of a text message.</p>
+          </form>
+          <button class="btn alt" id="bRestart" hidden>Start again</button>
+          <p class="note" id="tries"></p>
+        </div>
+      </div>
+
+      <div class="panel" id="pHome" hidden>
+        <h2 id="hello">Signed in</h2>
+        <div class="body">
+          <dl class="facts" id="facts"></dl>
+          <h3 style="font:500 17px/1.2 var(--head);margin:24px 0 8px">Recent activity</h3>
+          <ul class="activity" id="activity"></ul>
+          <button class="btn alt" id="bLogout">Sign out</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="legal">
+    <div class="wrap">
+      <span>&copy; <span id="year">2026</span> <b>Dinh Phu Nguyen</b>. All rights reserved.</span>
+      <span>COS40007 student project at Swinburne University of Technology. Not an official Swinburne service.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v, d) => v == null || v === '' ? '–' : Number(v).toFixed(d);
+let login = null, timer = null;
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'asl'},
+                                         body: JSON.stringify(body)};
+  const r = await fetch(path, {credentials: 'same-origin', ...opt});
+  let data = {};
+  try { data = await r.json(); } catch (e) { /* empty body */ }
+  return {status: r.status, data};
+}
+
+function steps(n) {  // 0 password, 1 face, 2 signed in
+  [...$('steps').children].forEach((li, i) => li.className = i < n ? 'done' : i === n ? 'now' : '');
+}
+function status(state, word, text, extra = '') {
+  $('status').dataset.s = state; $('lens').dataset.s = state === 'pass' || state === 'fail' ? state : '';
+  $('sWord').textContent = word; $('sText').innerHTML = esc(text) + extra;
+}
+function camera(on, url) {
+  const img = $('cam');
+  if (on && url && img.dataset.src !== url) { img.dataset.src = url; img.src = url; }
+  if (!on && img.dataset.src) { img.removeAttribute('src'); delete img.dataset.src; }
+  img.hidden = !on; $('placeholder').style.display = on ? 'none' : '';
+}
+function show(panel, step) {
+  for (const p of ['pPassword', 'pFace', 'pHome']) $(p).hidden = p !== panel;
+  $('main').dataset.step = step || {pPassword: 'password', pFace: 'face', pHome: 'home'}[panel];
+}
+
+function render(b) {
+  login = b; clearTimeout(timer);
+  const face = b.state === 'face_pending', d = b.device || {};
+  show(b.state === 'signed_in' ? 'pHome' : 'pFace', b.state.startsWith('otp') ? 'code' : undefined);
+  steps(b.state === 'signed_in' ? 2 : 1);
+  camera(face && b.stream_url, b.stream_url);
+  $('faceMsg').textContent = b.message || ''; $('faceMsg').className = 'msg' + (b.state === 'failed' ? ' err' : '');
+  $('faceHint').hidden = !b.hint; $('faceHint').textContent = b.hint || '';
+  $('bRetry').hidden = !b.can_retry; $('bOtp').hidden = b.state !== 'otp_offered';
+  $('fOtp').hidden = b.state !== 'otp_sent'; $('bRestart').hidden = !['failed', 'otp_offered', 'otp_sent', 'retry'].includes(b.state);
+  $('tries').textContent = b.face_tries ? `Face check ${b.face_tries} of ${b.face_attempts}.` : '';
+  $('faceTitle').textContent = b.state.startsWith('otp') ? 'One-time code' : 'Face check';
+  if (face) {
+    const c = d.challenge;
+    const segs = d.needed ? `<span class="segs" aria-label="${d.valid || 0} of ${d.needed} frames">${
+      Array.from({length: d.needed}, (_, i) => `<i${i < (d.valid || 0) ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
+    if (d.reachable === false) status('fail', 'Device offline', 'The Raspberry Pi does not answer.');
+    else if (c) status('busy', c.title, c.prompt);
+    else status('busy', 'Checking', d.hint || 'Look at the camera.', segs);
+    timer = setTimeout(poll, 600);
+  } else if (b.state === 'signed_in') {
+    status('pass', 'Signed in', b.message); return home();
+  } else if (b.state === 'failed') {
+    status('fail', 'Not signed in', b.message);
+  } else if (b.state === 'retry') {
+    status('retry', 'Try again', b.message);
+  } else {
+    status('retry', 'Face check unavailable', b.message);
+  }
+}
+async function poll() {
+  if (!login) return;
+  const r = await api(`/api/login/${login.login_id}`);
+  if (r.status === 200) render(r.data); else restart(r.data.message);
+}
+function restart(msg) {
+  login = null; clearTimeout(timer); camera(false); show('pPassword'); steps(0);
+  $('pwMsg').hidden = !msg; $('pwMsg').textContent = msg || '';
+  status('', 'Not signed in', 'Your face is checked after the password.');
+  $('pw').value = ''; $('user').focus();
+}
+
+const EVENTS = {password_ok: 'Password accepted', password_failed: 'Wrong password', face_started: 'Face check started',
+  face_result: 'Face check', signed_in: 'Signed in', signed_out: 'Signed out', otp_offered: 'One-time code offered',
+  otp_sent: 'One-time code sent', otp_failed: 'Wrong one-time code', login_failed: 'Login failed',
+  result_rejected: 'Result rejected (signature / nonce)', device_unavailable: 'Pi not reachable', face_timeout: 'Face check timed out'};
+async function home() {
+  const r = await api('/api/me');
+  if (r.status !== 200 || !r.data.signed_in) return restart();
+  const m = r.data, x = m.result || {};
+  show('pHome'); steps(2); camera(false);
+  status('pass', 'Signed in', `as ${m.display_name}, with password + ${m.method}.`);
+  $('hello').textContent = `Welcome, ${m.display_name}`;
+  const f = [['Signed in with', `Password + ${esc(m.method)}`], ['User', esc(m.username)]];
+  if (x.decision) f.push(
+    ['Live score', `${fmt(x.score_live, 2)} <small>min ${fmt(x.threshold, 2)}</small>`],
+    ['Face match', `${fmt(x.match_score, 2)} <small>min ${fmt(x.match_threshold, 3)}</small>`],
+    ['Result signature', `<span class="ok">Verified</span> <small>key ${esc(x.key_id)}</small>`],
+    ['Device', `${esc(x.device_id)} <small>${esc(x.model_version)}</small>`]);
+  if (x.challenge) f.push(['Challenge', esc(x.challenge)]);
+  f.push(['Session ends', new Date(m.expires * 1000).toLocaleTimeString()]);
+  $('facts').innerHTML = f.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('activity').innerHTML = m.activity.map(e => {
+    const t = new Date(e.ts * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    const d = e.event === 'face_result' ? `: ${esc(e.detail.decision)}` : e.event === 'signed_in' ? ` (${esc(e.detail.method)})` : '';
+    return `<li><time>${t}</time><span>${esc(EVENTS[e.event] || e.event)}${d}</span></li>`;
+  }).join('');
+}
+
+$('fPassword').onsubmit = async e => {
+  e.preventDefault(); $('bLogin').disabled = true;
+  try {
+    const r = await api('/api/login', {username: $('user').value, password: $('pw').value});
+    if (r.status === 200) render(r.data);
+    else { $('pwMsg').hidden = false; $('pwMsg').textContent = r.data.message || `Error ${r.status}`; $('pw').select(); }
+  } finally { $('bLogin').disabled = false; }
+};
+$('bRetry').onclick = async () => { const r = await api(`/api/login/${login.login_id}/retry`, {}); r.status === 200 ? render(r.data) : restart(r.data.message); };
+$('bOtp').onclick = async () => { const r = await api(`/api/login/${login.login_id}/otp`, {}); if (r.status === 200) { render(r.data); $('otp').focus(); } };
+$('fOtp').onsubmit = async e => { e.preventDefault(); const r = await api(`/api/login/${login.login_id}/otp/verify`, {code: $('otp').value}); $('otp').value = ''; if (r.status === 200) render(r.data); };
+$('bRestart').onclick = () => restart();
+$('bLogout').onclick = async () => { await api('/api/logout', {}); restart(); };
+
+$('year').textContent = new Date().getFullYear();
+api('/api/config').then(r => { if (r.data.logo) { $('logo').src = r.data.logo; $('logo').hidden = false; } });
+api('/api/me').then(r => r.data.signed_in ? home() : restart());
+</script>
+</body>
+</html>
