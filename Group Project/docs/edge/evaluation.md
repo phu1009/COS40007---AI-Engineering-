@@ -105,8 +105,10 @@ the reason (report file and date) in the commit message.
 
 ## 5. Active challenge
 
-After the passive check passes, the device asks for 2 of 3 movements in random order (turn left, turn
-right, smile), each after the person looks straight again. The page shows the request under the camera
+After the passive check passes, the device asks for 2 movements in random order, each after the person
+looks straight again. The config ships with turn left and turn right only: on the Pi webcam a broad smile
+moved the mouth landmarks by just +2–6 %, too close to the noise; `smile` can be added back to
+`challenge.actions` (then 2 of 3 movements, 6 orders). The page shows the request under the camera
 and an arrow or smile in the camera window (beside the face in the camera view). The asked and seen
 movements are part of the signed result. It is off by default; turn it on for one run with
 `python -m src.edge.app --camera usb --set challenge.enabled=true`, or permanently with
@@ -137,7 +139,7 @@ smile:TIMEOUT(+0.05)`.
 What it adds and costs, measured with the protocol above (challenge on vs off):
 - Photos (print, screen): they cannot turn a head, so they fail every time the passive check misses them.
 - Replayed video of the person: it passes only if the video happens to show the requested movements in
-  the requested order at the right time; with 2 random steps out of 3 that is at most 1 in 6.
+  the requested order at the right time: 1 in 2 with the two turns, 1 in 6 when smile is added.
 - Cost: 3–5 s more per login, and some real attempts fail (the report's BPCER with challenge on).
 
 Not covered: a live deepfake or a puppeteered 3-D model that follows the requests, and video injected
