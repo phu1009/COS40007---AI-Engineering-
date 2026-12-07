@@ -32,6 +32,7 @@ challenge:                # active liveness after the passive check passed: rand
   steps: 2                # random actions per attempt, no repeats: 6 possible orders
   turn_yaw: 0.25          # turn: nose offset from the eye midpoint vs neutral, in eye distances (about 30 deg)
   smile_gain: 0.08        # smile: mouth width / eye distance at least 8 % above neutral (photos: broad smile +6-12 %)
+  smile_max_yaw: 0.12     # a smile only counts with the head straight (turning changes the mouth / eye ratio)
   confirm_frames: 2       # consecutive frames that must show the movement (or the wrong one)
   neutral_frames: 3       # frames looking straight before each request; the first ones set the neutral values
   neutral_yaw: 0.15

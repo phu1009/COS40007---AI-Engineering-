@@ -165,3 +165,50 @@ def test_status_tells_what_to_do():
     st = ch.status()
     assert st["phase"] == "action" and st["title"] == "Smile" and st["step"] == 1 and st["steps"] == 2
     assert C.not_run("passive check: SPOOF_SUSPECTED")["run"] is False
+
+
+def test_a_smile_with_the_head_turned_does_not_count():
+    """Turning alone changes the mouth / eye ratio, so a smile only counts with the head straight."""
+    ch = run([C.SMILE], straight() + [frame(turn=20, smile=0.3)] * 60)
+    assert ch.reason == C.TIMEOUT
+
+
+def phase(key, turn=0.0, smile=0.0, n=30, jitter=0.01):
+    vals = []
+    for i in range(n):
+        y, m = C.measures(landmarks(turn, smile))
+        vals.append((y + jitter * ((i % 3) - 1), m * (1 + jitter * ((i % 2) - 0.5))))
+    return key, vals, 0
+
+
+def check(left=40, right=-40, smile=0.2, offset=0.0, cfg=CFG):
+    return C.calibrate(cfg, [phase("straight", offset), phase("turn_left", offset + left), phase("straight", offset),
+                             phase("turn_right", offset + right), phase("straight", offset),
+                             phase("smile", offset, smile)])
+
+
+def test_calibration_ok_for_clear_movements():
+    out = check()
+    assert out["ok"], out["lines"]
+    assert out["peaks"][C.TURN_LEFT][0] > 0.25 and out["peaks"][C.TURN_RIGHT][1] < -0.25
+
+
+def test_calibration_finds_swapped_left_and_right():
+    out = check(left=-40, right=40)
+    assert "mirrored" in out["issues"] and out["suggest"]["challenge.mirrored_camera"] is True
+
+
+def test_calibration_suggests_lower_thresholds_for_small_movements():
+    out = check(left=25, right=-25, smile=0.06)
+    assert "turn_small" in out["issues"] and 0.12 <= out["suggest"]["challenge.turn_yaw"] < 0.25
+    assert "smile_small" in out["issues"] and 0.03 <= out["suggest"]["challenge.smile_gain"] < 0.08
+
+
+def test_calibration_warns_when_the_camera_is_not_in_front():
+    out = check(offset=40)
+    assert "not_facing" in out["issues"]
+
+
+def test_calibration_without_a_face():
+    out = C.calibrate(CFG, [("straight", [], 40)])
+    assert out["issues"] == ["no_face"] and not out["ok"]

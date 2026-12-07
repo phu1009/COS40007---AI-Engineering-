@@ -8,7 +8,7 @@ choose the two thresholds that are still placeholders (`decision.threshold: 0.50
 `recognition.match_threshold: 0.363`), and test the **active challenge** (random head turn / smile).
 
 Tools: `python -m src.edge.collect` records labelled attempts, `python -m src.edge.evaluate` writes the
-report. `python -m src.edge.selftest --camera usb --pose 80` shows the challenge numbers live.
+report. `python -m src.edge.selftest --camera usb --challenge-check` tests the challenge on the camera.
 
 ## 1. What is recorded
 
@@ -124,11 +124,15 @@ and must hold for 2 frames. Turning the wrong way, turning when asked to smile, 
 that jumps between frames ends the challenge at once; no movement within 4 s ends it too. The attempt is
 then `SPOOF_SUSPECTED` with reason `CHALLENGE_FAILED` and a one-line explanation.
 
-**Tune it on the Pi first.** Run `python -m src.edge.selftest --camera usb --pose 80`, look straight
-for a second, then turn left, right and smile: each line shows yaw and mouth width and their change.
-Turning to your own left must give a positive change; if it is negative, the camera mirrors the image:
-set `challenge.mirrored_camera: true`. If your smiles do not reach `+8 %`, lower `smile_gain` a little
-or leave `smile` out of `challenge.actions`.
+**Tune it on the Pi first.** Put the camera right above the screen you read from (a straight look must
+face the lens) and run `python -m src.edge.selftest --camera usb --challenge-check`. It asks, 2–3 s
+each: look straight, turn left, look back, turn right, look back, smile; then it prints what it
+measured against the config and what to change, for example `set challenge.mirrored_camera: true`
+when left and right are swapped, a lower `turn_yaw` or `smile_gain` when the movements fall short, or a
+warning when the face was not facing the camera at the start. Nothing is saved. Repeat it with every
+team member. `--pose 80` prints the raw numbers frame by frame (80 frames ≈ 5 s on the Pi). In the app
+log, each attempt with the challenge shows the peak of every step, e.g. `turn_left:ok(+0.31)
+smile:TIMEOUT(+0.05)`.
 
 What it adds and costs, measured with the protocol above (challenge on vs off):
 - Photos (print, screen): they cannot turn a head, so they fail every time the passive check misses them.
