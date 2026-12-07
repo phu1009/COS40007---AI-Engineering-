@@ -1,7 +1,8 @@
 # Web login with the Raspberry Pi face check
 
-The prototype the project brief asks for: a web login page and a backend API that combine the password
-with the Pi's live-face check, as designed in Group Task 1 (login sequence, DD6, DD7).
+The prototype the project brief asks for: one web page where people create an account, register their
+face on the Pi camera, sign in with password + live face, and manage or delete their account - with a
+backend API that checks every Pi result, as designed in Group Task 1 (login sequence, DD6, DD7).
 
 ```
 browser ──password──▶ backend ──session_id + nonce + user──▶ Pi edge service
@@ -11,22 +12,47 @@ browser ──password──▶ backend ──session_id + nonce + user──▶
 
 ## Run it
 
-On the Pi, the edge service as usual (`python -m src.edge.app --camera usb`), with each person's face
-registered on its *Register* tab. On the laptop (Python 3.11+; or on the Pi itself):
+Two programs, in two terminals (both on the Pi, or the backend on a laptop with `pip install pyyaml
+cryptography`). Use the same secret in both, so that only the backend can register or delete faces:
 
 ```bash
-cd "Group Project"
-pip install pyyaml cryptography                  # the Pi's .venv already has both
+cd ~/asl/"Group Project" && source .venv/bin/activate
+export ASL_ADMIN_TOKEN='choose-a-long-random-secret'
+
+# terminal 1 - the Pi edge service (camera, liveness, face templates)
+python -m src.edge.app --camera usb
+
+# terminal 2 - the backend + web page; once: pin the Pi's key (compare the key_id with the Pi's)
 python -m src.backend.admin trust-device http://asl-pi.local:8000
-python -m src.backend.admin add-user phu --face-id s105027282 --name "Dinh Phu Nguyen"
-python -m src.backend.app                         # open http://localhost:8080
+python -m src.backend.app                          # open http://asl-pi.local:8080
 ```
 
-`trust-device` prints the Pi's `key_id`; compare it with the key id the Pi prints when it starts (and in
-`selftest`) before answering `y`: from then on only results signed by that key are accepted.
-`--face-id` is the user id the person registered with on the Pi. An account without `--face-id` signs in
-with password + one-time code. Other commands: `list`, `device`, `audit [USER]`, `passwd USER`,
-`set-face USER FACE_ID`, `unlock USER`, `delete USER`. Settings are in `configs/backend_config.yaml`.
+People then do everything on the page. `trust-device` prints the Pi's `key_id`; compare it with the key
+id the Pi prints when it starts (and in `selftest`) before answering `y`: from then on only results
+signed by that key are accepted. Administrators still have `python -m src.backend.admin list | audit |
+unlock USER | delete USER | add-user ...`. Settings are in `configs/backend_config.yaml`.
+
+## Create account
+
+1. **Account** – user name (3–32 lowercase letters, digits, `.`, `_`, `-`), optional display name,
+   password (8+ characters, not the user name) and a consent box that says what is stored and that it
+   can be deleted.
+2. **Face** – the backend asks the Pi to register a face under a **random face id** (`u-xxxxxxxxxx`;
+   the Pi never learns the user name) with the same liveness check as a login (`POST /register`). The Pi
+   refuses photos and screens, a face that is already registered to another account (`DUPLICATE`), and
+   asks again when the face is too small, turned or blurred.
+3. **Done** – only when the Pi's signed `ENROLLED` result for exactly that face id verifies is the
+   account created (password stored as scrypt hash) and the person signed in. A failed registration
+   leaves nothing behind; there is no one-time-code shortcut for registering.
+
+## Account page
+
+- **Add a face sample** – another registration in "add" mode (other light, glasses); the Pi accepts it
+  only if it matches the person's existing face (`IDENTITY_MISMATCH` otherwise), up to 5 samples.
+- **Change password** – needs the current password.
+- **Delete account** – needs the password; the face template and consent record are deleted on the Pi
+  first (`DELETE /users/<face id>`), then the account. If the Pi cannot be reached nothing is deleted,
+  so no face data is left behind without an account.
 
 ## What happens
 
@@ -64,8 +90,10 @@ The signed-in page shows the method (password + face / one-time code), the liven
 with their thresholds, "Result signature: Verified" with the device key id, and the recent activity.
 The audit log (`python -m src.backend.admin audit`) records the rejected and failed attempts, for example
 three `SPOOF_SUSPECTED` results for a phone photo followed by `login_failed` with no code offered.
-`tests/test_backend.py` (17 tests) covers edited results (score, match, nonce, device), a replayed
-result, an expired nonce, clock skew, wrong passwords and lockout, the fallback rules and session expiry.
+`tests/test_backend.py` (30 tests) covers edited results (score, match, nonce, device), a replayed
+result, an expired nonce, clock skew, wrong passwords and lockout, the fallback rules, session expiry,
+registration (bad input, spoof, duplicate face, device offline, result for another face id), adding a
+face sample, changing the password and deleting the account with its face data.
 
 ## Limits of the prototype
 
@@ -73,3 +101,5 @@ result, an expired nonce, clock skew, wrong passwords and lockout, the fallback 
 - Sessions and logins in progress are kept in memory: restarting the backend signs everyone out.
 - The one-time code is not sent by SMS or e-mail (see above).
 - The backend trusts one Pi; more devices would need one `trust-device` each and a device choice per login.
+- Without `ASL_ADMIN_TOKEN` the Pi's own page (port 8000) can still register and delete faces from the
+  local network; set the token on both programs for anything beyond a demo.

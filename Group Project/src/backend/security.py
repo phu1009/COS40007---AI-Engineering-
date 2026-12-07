@@ -5,7 +5,8 @@ A result is trusted only if ALL of these hold - otherwise the login fails closed
      device's pinned public key (so no field - decision, score, user - can be edited on the way);
   2. it carries the session_id and nonce this backend issued for this login (not another login's);
   3. the nonce is fresh (issued less than nonce_ttl_s ago) and is used only once (no replay);
-  4. it is a login result whose face match is the account's own registered face;
+  4. it is a result of the expected kind: a login whose face match is the account's own registered
+     face, or a registration of exactly the face id the backend asked for;
   5. its timestamp is within max_clock_skew_s of the backend clock.
 """
 
@@ -65,7 +66,7 @@ def _parse_ts(value):
 
 
 def check_result(signed, device, session_id, nonce, issued_at, face_user_id, now, nonce_ttl_s=120,
-                 max_clock_skew_s=300):
+                 max_clock_skew_s=300, purpose="login"):
     """Problems with a signed result from the Pi; an empty list means it can be trusted.
     The caller still has to mark the nonce as used (store.use_nonce) and read the decision."""
     problems = []
@@ -83,12 +84,16 @@ def check_result(signed, device, session_id, nonce, issued_at, face_user_id, now
         problems.append("nonce does not belong to this login")
     if now - issued_at > nonce_ttl_s:
         problems.append(f"nonce expired ({now - issued_at:.0f} s > {nonce_ttl_s} s)")
-    if signed.get("purpose") != "login":
-        problems.append(f"purpose is {signed.get('purpose')!r}, not 'login'")
+    if signed.get("purpose") != purpose:
+        problems.append(f"purpose is {signed.get('purpose')!r}, not {purpose!r}")
     ts = _parse_ts(signed.get("timestamp"))
     if ts is None or abs(now - ts) > max_clock_skew_s:
         problems.append(f"timestamp {signed.get('timestamp')!r} is not within {max_clock_skew_s} s of the server clock")
     ident = signed.get("identity") or {}
+    if purpose == "enroll":
+        if ident.get("user_id") != face_user_id:
+            problems.append("the registration is not for the face id this backend asked for")
+        return problems
     if face_user_id and signed.get("decision") == "PASS":
         if ident.get("mode") != "verify" or ident.get("claimed_user") != face_user_id:
             problems.append("the face check was not a 1:1 check of this account's face")

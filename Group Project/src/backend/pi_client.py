@@ -10,18 +10,21 @@ class PiUnavailable(Exception):
 
 
 class PiClient:
-    def __init__(self, url, timeout=4.0):
+    def __init__(self, url, timeout=4.0, admin_token=None):
         self.url = url.rstrip("/")
         self.timeout = float(timeout)
+        self.admin_token = admin_token  # sent to /register and DELETE /users when the Pi has ASL_ADMIN_TOKEN set
 
     @property
     def stream_url(self):
         return f"{self.url}/stream.mjpg"
 
-    def _call(self, method, path, body=None):
+    def _call(self, method, path, body=None, admin=False):
         data = None if body is None else json.dumps(body).encode()
-        req = urllib.request.Request(self.url + path, data=data, method=method,
-                                     headers={"Content-Type": "application/json"} if data else {})
+        headers = {"Content-Type": "application/json"} if data else {}
+        if admin and self.admin_token:
+            headers["X-Admin-Token"] = self.admin_token
+        req = urllib.request.Request(self.url + path, data=data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 return r.status, json.loads(r.read() or b"{}")
@@ -42,6 +45,19 @@ class PiClient:
     def start_attempt(self, session_id, nonce, user_id=None):
         """(http status, body): 202 {"attempt_id"} | 404 unknown user | 409 busy | 423 locked | 503."""
         return self._call("POST", "/attempt", {"session_id": session_id, "nonce": nonce, "user_id": user_id})
+
+    def start_register(self, session_id, nonce, user_id, display_name=None, mode="new"):
+        """Face registration with liveness on the Pi (the person agreed on the web page).
+        (http status, body): 202 {"attempt_id"} | 400 | 401 admin token | 404 | 409 | 503."""
+        return self._call("POST", "/register", {"session_id": session_id, "nonce": nonce, "user_id": user_id,
+                                                "display_name": display_name, "consent": True, "mode": mode},
+                          admin=True)
+
+    def delete_user(self, user_id):
+        """Delete a registered face and its consent record on the Pi: (http status, body), 200 or 404."""
+        from urllib.parse import quote
+
+        return self._call("DELETE", f"/users/{quote(user_id, safe='')}", admin=True)
 
     def result(self, attempt_id):
         """(http status, body): 200 signed result | 202 still running | 404 unknown."""
