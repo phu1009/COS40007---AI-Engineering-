@@ -162,6 +162,18 @@ def test_delete_removes_user_templates_and_counts(tmp_path):
     assert not store.delete_user("alice")
 
 
+def test_rename_changes_only_the_shown_name(tmp_path):
+    store = UserStore(tmp_path / "users.db", tmp_path / "k.bin")
+    store.add_template("u-1a2b3c4d5e", unit(1), "m", {}, None, "c1", create=True)
+    assert store.get_user("u-1a2b3c4d5e")["display_name"] == "u-1a2b3c4d5e"
+    assert store.rename("u-1a2b3c4d5e", "  Linh Tran ")
+    assert store.get_user("u-1a2b3c4d5e")["display_name"] == "Linh Tran"
+    assert store.templates("u-1a2b3c4d5e", "m").shape[0] == 1
+    assert not store.rename("nobody", "X")
+    with pytest.raises(ValueError):
+        store.rename("u-1a2b3c4d5e", "  ")
+
+
 # --- registration ------------------------------------------------------------------------------
 def test_register_then_login_1to1_and_1toN(svc):
     alice = unit(1)

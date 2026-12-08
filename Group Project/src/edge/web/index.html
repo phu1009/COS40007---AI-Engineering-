@@ -219,6 +219,9 @@ h2{margin:0;font:500 18px/1.3 var(--head)}
     </form>
 
     <form class="panel" id="p-register" role="tabpanel" aria-labelledby="t-register" hidden>
+      <p class="help" style="margin:0 0 16px">Registers a face on this device only, without a web-login account.
+        People who sign in on the web login create their account there (port 8080). To give a face registered
+        here a web account: <code>python -m src.backend.admin add-user NAME --face-id USER_ID</code>.</p>
       <fieldset class="choice"><legend>Who are you registering?</legend>
         <label><input type="radio" name="mode" value="new" checked>New person</label>
         <label><input type="radio" name="mode" value="add">Existing person</label>
