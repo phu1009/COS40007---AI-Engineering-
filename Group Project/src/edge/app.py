@@ -32,6 +32,7 @@ HTTP API (port 8000):
     POST /register *          {"user_id", "display_name", "consent": true, "mode": "new" | "add"}
                               -> 202 {"attempt_id"}; the result decision is ENROLLED or why not
     GET  /users *             registered users (no templates)
+    PATCH  /users/<user_id> * {"display_name"}: rename a user in the people list
     DELETE /users/<user_id> * delete a user, their templates and consent record
     GET  /result/<attempt_id> 200 signed result | 202 pending | 404 unknown
     GET  /device-key          device_id, key_id and public key to register with the backend
@@ -248,6 +249,27 @@ def make_handler(state):
                                           consent_version=state.identity.consent_version if state.identity else None),
                         session_id, nonce)
 
+        def do_PATCH(self):
+            """Rename a registered person (admin token): {"display_name": "..."}."""
+            if not self.path.startswith("/users/"):
+                return self.send_error(404)
+            if not self._admin_ok():
+                return
+            if state.identity is None:
+                return self._json(503, {"message": "face recognition is off"})
+            from urllib.parse import unquote
+
+            uid = unquote(self.path[len("/users/"):])
+            try:
+                name = self._body().get("display_name")
+            except ValueError:
+                return self._json(400, {"message": "body must be a JSON object"})
+            if not isinstance(name, str) or not name.strip():
+                return self._json(400, {"message": "display_name is required"})
+            if state.identity.store.rename(uid, name, actor="api"):
+                return self._json(200, {"renamed": uid, "display_name": name.strip()[:64]})
+            self._json(404, {"message": f"'{uid}' is not registered"})
+
         def do_DELETE(self):
             if not self.path.startswith("/users/"):
                 return self.send_error(404)
@@ -430,7 +452,7 @@ def main(argv=None):
             print(f"[users] face recognition on: {state.identity.model}, {state.identity.store.count_users()} "
                   f"registered user(s) in {state.identity.store.db_path.relative_to(ROOT)}")
             if state.admin_token is None:
-                print("[users] note: /register, /users and DELETE /users are open to the LAN; "
+                print("[users] note: /register, /users, PATCH and DELETE /users are open to the LAN; "
                       "set ASL_ADMIN_TOKEN to require a token")
         except Exception as e:  # model missing / wrong key: keep the liveness service running
             recognition_error = str(e)

@@ -44,7 +44,7 @@ class FakePi:
         if self.down:
             raise PiUnavailable("pi.test: no route")
         self.requests.append({"session_id": session_id, "nonce": nonce, "user_id": user_id, "purpose": "enroll",
-                              "mode": mode})
+                              "mode": mode, "display_name": display_name})
         return self.start_status, {"attempt_id": f"a{len(self.requests)}", "message": "refused"}
 
     def delete_user(self, user_id):
@@ -259,6 +259,7 @@ def test_register_creates_the_account_after_the_face_is_registered(env):
     assert status == 200 and body["purpose"] == "enroll" and body["state"] == SV.FACE_PENDING
     req = pi.requests[-1]
     assert req["purpose"] == "enroll" and req["user_id"].startswith("u-") and "newbie" not in req["user_id"]
+    assert req["display_name"] == "New Person"  # shown in the Pi's people list
     assert store.account("newbie") is None  # not before the face is registered
     _, body = svc.poll(body["login_id"])
     assert body["state"] == SV.SIGNED_IN

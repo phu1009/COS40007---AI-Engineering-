@@ -53,6 +53,12 @@ class PiClient:
                                                 "display_name": display_name, "consent": True, "mode": mode},
                           admin=True)
 
+    def rename_user(self, user_id, display_name):
+        """Set the name the Pi shows for a registered face: (http status, body), 200 or 404."""
+        from urllib.parse import quote
+
+        return self._call("PATCH", f"/users/{quote(user_id, safe='')}", {"display_name": display_name}, admin=True)
+
     def delete_user(self, user_id):
         """Delete a registered face and its consent record on the Pi: (http status, body), 200 or 404."""
         from urllib.parse import quote

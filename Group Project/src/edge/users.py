@@ -169,6 +169,18 @@ class UserStore:
         self._count = None
         return template_id
 
+    def rename(self, user_id, display_name, actor="api"):
+        """Change the name shown in the people list (the template and its id stay the same)."""
+        name = (display_name or "").strip()[:64]
+        if not name:
+            raise ValueError("display_name is empty")
+        with self.lock, self._db() as db:
+            n = db.execute("UPDATE users SET display_name=?, updated_at=? WHERE user_id=?",
+                           (name, now(), user_id)).rowcount
+            if n:
+                self._event(db, "rename", user_id, {"actor": actor})
+        return bool(n)
+
     def delete_user(self, user_id, actor="api"):
         with self.lock, self._db() as db:
             n = db.execute("DELETE FROM users WHERE user_id=?", (user_id,)).rowcount

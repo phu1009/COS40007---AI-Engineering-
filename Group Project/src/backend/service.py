@@ -10,7 +10,8 @@
 
 Registration (create account) uses the same steps: user name + password + consent, then the face is
 registered on the Pi with its liveness check (POST /register, signed result "ENROLLED"), and only then is
-the account created. The Pi knows the account only by a random face id (u-xxxxxxxxxx), not by its name.
+the account created. The Pi keeps the face under a random face id (u-xxxxxxxxxx) with the person's display
+name for its people list; the user name and password stay on the backend.
 Signed-in users can add a face sample, change the password, or delete the account together with the
 face data on the Pi.
 
@@ -138,7 +139,8 @@ class LoginService:
         login.face_tries += 1
         try:
             if login.purpose == ENROLL:
-                status, body = self.pi.start_register(login.id, login.nonce, login.face_user_id, mode=login.mode)
+                name = ((login.pending or {}).get("display_name") or login.username) if login.mode == "new" else None
+                status, body = self.pi.start_register(login.id, login.nonce, login.face_user_id, name, login.mode)
             else:
                 status, body = self.pi.start_attempt(login.id, login.nonce, login.face_user_id)
         except PiUnavailable as e:
@@ -267,7 +269,8 @@ class LoginService:
             return self._sign_in(login, "face registration", "Account created. You are signed in.")
         if decision == "DUPLICATE":
             login.security_fail, login.face_tries = True, int(self.L["face_attempts"])
-            return self._fail(login, "This face is already registered to another account.")
+            return self._fail(login, "This face is already registered on the device, to another account or by an "
+                                     "administrator. If it is yours, ask the administrator to link it or delete it.")
         if decision == "IDENTITY_MISMATCH":
             return self._after_failure(login, "The face does not match this account's registered face.")
         if decision == "SPOOF_SUSPECTED":

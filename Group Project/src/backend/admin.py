@@ -5,6 +5,7 @@
     python -m src.backend.admin list | device | audit [USER] [-n 30]
     python -m src.backend.admin passwd USER | set-face USER FACE_ID | set-face USER --none
     python -m src.backend.admin unlock USER | delete USER
+    python -m src.backend.admin sync-names        # show each account's name in the Pi's people list
 
 --face-id is the user id the person registered with on the Pi page (Register tab). Passwords are typed
 at a hidden prompt (or --password-stdin for scripts) and stored only as scrypt hashes.
@@ -14,6 +15,7 @@ import argparse
 import datetime as dt
 import getpass
 import json
+import os
 import sys
 
 from . import security as S
@@ -52,6 +54,7 @@ def main(argv=None):
     f.add_argument("--none", action="store_true")
     for name in ("unlock", "delete"):
         sub.add_parser(name).add_argument("username")
+    sub.add_parser("sync-names", help="send each account's display name to the Pi (needs ASL_ADMIN_TOKEN)")
     sub.add_parser("list")
     sub.add_parser("device")
     au = sub.add_parser("audit")
@@ -93,6 +96,21 @@ def main(argv=None):
     elif args.cmd == "delete":
         print("deleted" if store.delete_account(args.username) else "no such user")
         store.audit("account_deleted", args.username)
+    elif args.cmd == "sync-names":
+        dev = store.device()
+        url = dev["url"] if dev else cfg["device"]["url"]
+        token = os.environ.get(cfg["device"].get("admin_token_env") or "ASL_ADMIN_TOKEN") or None
+        pi = PiClient(url, cfg["device"].get("timeout_s", 4), admin_token=token)
+        for a in store.accounts():
+            if not a["face_user_id"]:
+                continue
+            name = a["display_name"] or a["username"]
+            try:
+                status, body = pi.rename_user(a["face_user_id"], name)
+            except PiUnavailable as e:
+                raise SystemExit(f"cannot reach the Pi: {e}") from e
+            print(f"{a['username']:16s} {a['face_user_id']:16s} -> {name!r}: "
+                  + ("ok" if status == 200 else f"{status} {body.get('message', '')}"))
     elif args.cmd == "list":
         for a in store.accounts():
             print(f"{a['username']:16s} face={a['face_user_id'] or '-':16s} {a['display_name'] or ''}"

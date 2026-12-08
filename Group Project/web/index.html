@@ -86,10 +86,6 @@ main .wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:40px;align
 .help{margin:4px 0 0;font-size:13px;color:var(--charcoal)}
 .check{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:14px;font-weight:400}
 .check input{margin:3px 0 0;width:18px;height:18px;accent-color:var(--red-ink);flex:none}
-.acct{margin-top:26px;border-top:1px solid var(--light);padding-top:6px}
-.acct details{border-bottom:1px solid var(--light)}
-.acct summary{padding:12px 0;cursor:pointer;font:500 16px/1.3 var(--head)}
-.acct details form{padding:0 0 18px}
 .btn.danger{background:var(--white);color:var(--red-ink);border:1px solid var(--red-ink)}
 .btn.danger:hover{background:var(--red-ink);color:var(--white)}
 .msg.ok{color:var(--pass)}
@@ -110,18 +106,38 @@ input:focus{outline:2px solid var(--black);outline-offset:0;border-color:var(--b
 .msg.err{color:var(--red-ink)}
 .code{letter-spacing:.35em;font:500 24px/1 var(--head);text-align:center}
 
-dl.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;margin:0}
-dl.facts dt{font-size:13px;color:var(--charcoal)}
-dl.facts dd{margin:2px 0 0;font:500 18px/1.25 var(--head);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-dl.facts dd small{font:400 13px var(--text);color:var(--charcoal)}
+/* signed in: a full-width overview - who, the numbers of this sign-in, then account tasks side by side */
+.home{grid-column:1/-1}
+.home-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 32px;
+  padding-bottom:20px;border-bottom:1px solid var(--light)}
+.home-head h2{margin:0;font:300 34px/1.1 var(--head)}
+.home-head p{margin:6px 0 0;color:var(--charcoal)}
+.home-actions{display:flex;gap:12px}
+.home-actions .btn{width:auto;margin:0;padding:11px 22px}
+.home>.msg{margin:14px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;margin:24px 0 0;
+  border:1px solid var(--light)}
+.tiles div{padding:16px 20px 18px;border-left:1px solid var(--light)}
+.tiles div:first-child{border-left:0}
+.tiles dt{font-size:13px;color:var(--charcoal)}
+.tiles dd{margin:6px 0 0;font:500 28px/1.1 var(--head);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tiles dd small{display:block;margin-top:6px;font:400 13px/1.35 var(--text);color:var(--charcoal)}
+.home-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:24px;align-items:stretch}
+.card{display:flex;flex-direction:column;border:1px solid var(--light);padding:20px 22px 22px;margin:0}
+.card h3{margin:0 0 14px;font:500 20px/1.2 var(--head)}
+.card .btn{margin-top:auto}
+.card .field:last-of-type{margin-bottom:18px}
+.card .note{margin:0 0 14px}
+.card .activity{flex:1 1 0;min-height:120px;overflow:auto}  /* as tall as the forms beside it, then scrolls */
 .ok{color:var(--pass)}
 .activity{list-style:none;margin:0;padding:0;font-size:14px}
 .activity li{display:flex;gap:14px;padding:7px 0;border-top:1px solid var(--light)}
 .activity time{flex:none;width:68px;color:var(--charcoal);font-variant-numeric:tabular-nums}
 
 /* signed in: no camera, one column */
-main[data-step=home] .cam{display:none}
-main[data-step=home] .wrap{grid-template-columns:minmax(0,720px);justify-content:center}
+main[data-step=home] .cam,main[data-step=home] .signin{display:none}
+main[data-step=home] .wrap{display:block}
+body[data-step=home] .wrap{max-width:1760px}  /* header, overview and footer share the full-width grid */
 footer{margin-top:auto}
 .legal{background:var(--black);color:#D6D4D5;font-size:13px}
 .legal .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;padding-top:14px;padding-bottom:14px}
@@ -134,6 +150,13 @@ footer{margin-top:auto}
   .titles h1{font-size:24px}
   .cam{order:2}
   main[data-step=password] .cam,main[data-step=code] .cam{display:none}  /* phones: camera only for the face step */
+  .home-grid{grid-template-columns:1fr}
+  .home-head h2{font-size:28px}
+  .home-actions{width:100%}.home-actions .btn{flex:1}
+  .tiles{grid-template-columns:1fr 1fr}
+  .tiles div{border-left:0;border-top:1px solid var(--light)}
+  .tiles div:nth-child(-n+2){border-top:0}
+  .tiles div:nth-child(even){border-left:1px solid var(--light)}
 }
 </style>
 </head>
@@ -160,7 +183,7 @@ footer{margin-top:auto}
       </div>
     </section>
 
-    <section aria-label="Sign in">
+    <section class="signin" aria-label="Sign in">
       <ol class="steps" id="steps"><li>Password</li><li>Face</li><li>Signed in</li></ol>
 
       <div class="panel" id="pPassword">
@@ -190,8 +213,8 @@ footer{margin-top:auto}
           <div class="field"><label for="rPw2">Repeat password</label>
             <input type="password" id="rPw2" autocomplete="new-password" minlength="8" required></div>
           <label class="check"><input type="checkbox" id="rConsent" required>
-            <span>I agree that the Raspberry Pi keeps an encrypted template of my face, made from a live camera
-            check, to sign me in. No photo is stored, and I can delete the template with my account at any time.</span></label>
+            <span>I agree that the Raspberry Pi keeps my name and an encrypted template of my face, made from a
+            live camera check, to sign me in. No photo is stored, and I can delete both with my account at any time.</span></label>
           <button class="btn" id="bCreate">Continue to face registration</button>
           <p class="note">Next, look straight at the camera for a few seconds. Your account is created when your face is registered.</p>
         </form>
@@ -215,37 +238,44 @@ footer{margin-top:auto}
         </div>
       </div>
 
-      <div class="panel" id="pHome" hidden>
-        <h2 id="hello">Signed in</h2>
-        <div class="body">
-          <dl class="facts" id="facts"></dl>
-          <h3 style="font:500 17px/1.2 var(--head);margin:24px 0 8px">Recent activity</h3>
-          <ul class="activity" id="activity"></ul>
-          <div class="acct">
-            <p class="msg" id="acctMsg" hidden></p>
-            <details id="dFace"><summary>Add a face sample</summary>
-              <p class="note" style="margin-top:0">Look at the camera once more, for example in other light or with glasses:
-                the next logins can match either sample. Up to 5 samples.</p>
-              <button class="btn alt" id="bAddFace" type="button">Start the camera</button></details>
-            <details><summary>Change password</summary>
-              <form id="fPass">
-                <div class="field"><label for="cPw">Current password</label>
-                  <input type="password" id="cPw" autocomplete="current-password" required></div>
-                <div class="field"><label for="nPw">New password</label>
-                  <input type="password" id="nPw" autocomplete="new-password" minlength="8" required></div>
-                <button class="btn alt">Change password</button>
-              </form></details>
-            <details><summary>Delete account</summary>
-              <form id="fDelete">
-                <p class="note" style="margin-top:0">Deletes your account here and your face template on the Raspberry Pi.
-                  This cannot be undone.</p>
-                <div class="field"><label for="dPw">Password</label>
-                  <input type="password" id="dPw" autocomplete="current-password" required></div>
-                <button class="btn danger">Delete my account and face data</button>
-              </form></details>
-          </div>
-          <button class="btn alt" id="bLogout">Sign out</button>
+    </section>
+
+    <section class="home" id="pHome" aria-labelledby="hello" hidden>
+      <div class="home-head">
+        <div>
+          <h2 id="hello">Welcome</h2>
+          <p id="helloText"></p>
         </div>
+        <div class="home-actions">
+          <button class="btn alt" id="bAddFace" type="button">Add a face sample</button>
+          <button class="btn alt" id="bLogout" type="button">Sign out</button>
+        </div>
+      </div>
+      <p class="msg" id="acctMsg" role="status" hidden></p>
+
+      <dl class="tiles" id="facts" aria-label="This sign-in"></dl>
+
+      <div class="home-grid">
+        <div class="card">
+          <h3>Recent activity</h3>
+          <ul class="activity" id="activity"></ul>
+        </div>
+        <form class="card" id="fPass">
+          <h3>Change password</h3>
+          <div class="field"><label for="cPw">Current password</label>
+            <input type="password" id="cPw" autocomplete="current-password" required></div>
+          <div class="field"><label for="nPw">New password</label>
+            <input type="password" id="nPw" autocomplete="new-password" minlength="8" required></div>
+          <button class="btn alt">Change password</button>
+        </form>
+        <form class="card" id="fDelete">
+          <h3>Delete account</h3>
+          <p class="note">Deletes your account here and your name and face template on the Raspberry Pi.
+            This cannot be undone.</p>
+          <div class="field"><label for="dPw">Password</label>
+            <input type="password" id="dPw" autocomplete="current-password" required></div>
+          <button class="btn danger">Delete my account and face data</button>
+        </form>
       </div>
     </section>
   </div>
@@ -292,7 +322,7 @@ function camera(on, url) {
 }
 function show(panel, step) {
   for (const p of ['pPassword', 'pFace', 'pHome']) $(p).hidden = p !== panel;
-  $('main').dataset.step = step || {pPassword: 'password', pFace: 'face', pHome: 'home'}[panel];
+  $('main').dataset.step = document.body.dataset.step = step || {pPassword: 'password', pFace: 'face', pHome: 'home'}[panel];
 }
 
 function render(b) {
@@ -358,21 +388,22 @@ async function home(flash) {
   const r = await api('/api/me');
   if (r.status !== 200 || !r.data.signed_in) return restart();
   const m = r.data, x = m.result || {};
-  show('pHome'); flow(m.method === 'face registration' ? 'create' : 'login'); steps(2); camera(false); acctMsg('');
-  for (const d of document.querySelectorAll('.acct details')) d.open = false;
-  $('dFace').hidden = !m.face_user_id;
-  status('pass', 'Signed in', flash || `as ${m.display_name}, with password + ${m.method}.`);
+  show('pHome'); camera(false); acctMsg(flash, true);
+  $('bAddFace').hidden = !m.face_user_id;
+  const until = new Date(m.expires * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
   $('hello').textContent = `Welcome, ${m.display_name}`;
-  const f = [['Signed in with', `Password + ${esc(m.method)}`], ['User', esc(m.username)]];
+  $('helloText').textContent = `Signed in as ${m.username} with password + ${m.method}, until ${until}.`;
+  const method = {face: 'Face', 'one-time code': 'One-time code', 'face registration': 'New account'}[m.method] || m.method;
+  const f = [['Signed in with', esc(method), 'and the password']];
   if (x.decision) f.push(
-    ['Live score', `${fmt(x.score_live, 2)} <small>min ${fmt(x.threshold, 2)}</small>`],
-    x.decision === 'ENROLLED' ? ['Face', 'Registered <small>encrypted on the Pi</small>']
-      : ['Face match', `${fmt(x.match_score, 2)} <small>min ${fmt(x.match_threshold, 3)}</small>`],
-    ['Result signature', `<span class="ok">Verified</span> <small>key ${esc(x.key_id)}</small>`],
-    ['Device', `${esc(x.device_id)} <small>${esc(x.model_version)}</small>`]);
-  if (x.challenge) f.push(['Challenge', esc(x.challenge)]);
-  f.push(['Session ends', new Date(m.expires * 1000).toLocaleTimeString()]);
-  $('facts').innerHTML = f.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    ['Live score', fmt(x.score_live, 2), `passes at ${fmt(x.threshold, 2)} or more`],
+    x.decision === 'ENROLLED' ? ['Face', 'Registered', 'template encrypted on the Pi']
+      : ['Face match', fmt(x.match_score, 2), `matches at ${fmt(x.match_threshold, 3)} or more`],
+    ['Result signature', '<span class="ok">Verified</span>', `Ed25519, device key ${esc(x.key_id)}`],
+    ['Device', esc(x.device_id), esc(x.model_version)]);
+  if (x.challenge) f.push(['Challenge', esc(x.challenge.split(' ').pop()), esc(x.challenge.split(' ')[0].replace(/_/g, ' '))]);
+  f.push(['Session', until, `${Math.round((m.expires - m.signed_in_at) / 60)} min, then sign in again`]);
+  $('facts').innerHTML = f.map(([k, v, sub]) => `<div><dt>${k}</dt><dd>${v}<small>${sub}</small></dd></div>`).join('');
   $('activity').innerHTML = m.activity.map(e => {
     const t = new Date(e.ts * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
     const d = e.event === 'face_result' ? `: ${esc(e.detail.decision)}` : e.event === 'signed_in' ? ` (${esc(e.detail.method)})` : '';

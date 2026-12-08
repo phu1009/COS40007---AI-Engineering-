@@ -30,28 +30,37 @@ python -m src.backend.app                          # open http://asl-pi.local:80
 People then do everything on the page. `trust-device` prints the Pi's `key_id`; compare it with the key
 id the Pi prints when it starts (and in `selftest`) before answering `y`: from then on only results
 signed by that key are accepted. Administrators still have `python -m src.backend.admin list | audit |
-unlock USER | delete USER | add-user ...`. Settings are in `configs/backend_config.yaml`.
+unlock USER | delete USER | add-user ... | sync-names`. `sync-names` sends each account's display name
+to the Pi (`PATCH /users/<face id>`), e.g. for accounts created before names were sent. A face registered
+on the Pi's own Register tab has no web account until an administrator links it:
+`python -m src.backend.admin add-user NAME --face-id ID`. Settings are in `configs/backend_config.yaml`.
 
 ## Create account
 
 1. **Account** – user name (3–32 lowercase letters, digits, `.`, `_`, `-`), optional display name,
    password (8+ characters, not the user name) and a consent box that says what is stored and that it
    can be deleted.
-2. **Face** – the backend asks the Pi to register a face under a **random face id** (`u-xxxxxxxxxx`;
-   the Pi never learns the user name) with the same liveness check as a login (`POST /register`). The Pi
+2. **Face** – the backend asks the Pi to register a face under a **random face id** (`u-xxxxxxxxxx`)
+   with the person's display name (shown in the Pi's People list) and the same liveness check as a login
+   (`POST /register`). The user name and password stay on the backend. The Pi
    refuses photos and screens, a face that is already registered to another account (`DUPLICATE`), and
    asks again when the face is too small, turned or blurred.
 3. **Done** – only when the Pi's signed `ENROLLED` result for exactly that face id verifies is the
    account created (password stored as scrypt hash) and the person signed in. A failed registration
    leaves nothing behind; there is no one-time-code shortcut for registering.
 
-## Account page
+## Signed-in page
+
+A full-width overview: the welcome line with *Add a face sample* and *Sign out*, one row of figures for
+this sign-in (method, live score, face match, signature verified with the device key, device and model,
+session end), then *Recent activity*, *Change password* and *Delete account* side by side (stacked on
+phones).
 
 - **Add a face sample** – another registration in "add" mode (other light, glasses); the Pi accepts it
   only if it matches the person's existing face (`IDENTITY_MISMATCH` otherwise), up to 5 samples.
 - **Change password** – needs the current password.
-- **Delete account** – needs the password; the face template and consent record are deleted on the Pi
-  first (`DELETE /users/<face id>`), then the account. If the Pi cannot be reached nothing is deleted,
+- **Delete account** – needs the password; the name, face template and consent record are deleted on the
+  Pi first (`DELETE /users/<face id>`), then the account. If the Pi cannot be reached nothing is deleted,
   so no face data is left behind without an account.
 
 ## What happens
