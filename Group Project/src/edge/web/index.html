@@ -205,7 +205,7 @@ h2{margin:0;font:500 18px/1.3 var(--head)}
     <div class="panel" id="tokRow" hidden style="padding-bottom:0">
       <label class="field"><span>Admin token</span>
         <input id="tok" type="password" autocomplete="off">
-        <span class="help">This device asks for a token before people can be added, listed or deleted.</span></label>
+        <span class="help">This device asks for a token before people can be added, listed or deleted. Type it and press Enter.</span></label>
     </div>
 
     <form class="panel" id="p-login" role="tabpanel" aria-labelledby="t-login">
@@ -296,6 +296,8 @@ async function call(method, url, body) {
   return [r, j];
 }
 function say(id, text, tone) { const el = $(id); el.textContent = text || ''; el.className = 'msg' + (tone ? ' ' + tone : ''); }
+const TOKEN_BAD = 'Wrong admin token: type the value of ASL_ADMIN_TOKEN that the device was started with, then press Enter.';
+const why = (r, j) => r.status === 401 ? TOKEN_BAD : j.message;
 
 /* tabs */
 function showTab(name) {
@@ -339,15 +341,23 @@ $('p-register').onsubmit = async e => {
   if (!$('rcons').checked) return say('regMsg', 'Tick the consent box to register a face.', 'bad');
   const [r, j] = await call('POST', '/register', {user_id: $('ruid').value.trim(), display_name: $('rname').value.trim(),
                                                   consent: true, mode: mode()});
-  say('regMsg', r.ok ? '' : j.message, r.ok ? '' : 'bad');
+  say('regMsg', r.ok ? '' : why(r, j), r.ok ? '' : 'bad');
 };
+
+/* the token is checked when it is entered: the people list reloads right away */
+$('tok').addEventListener('change', () => { if (tab === 'people') loadPeople(); });
+$('tok').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if (tab === 'people') loadPeople(); else say('regMsg', 'Token entered. Fill in the form and press Register face.');
+});
 
 /* people */
 const day = iso => iso ? new Date(iso).toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}) : null;
 async function loadPeople() {
   if (!S.recognition) { $('people').innerHTML = ''; return say('peopleMsg', 'Face recognition is off on this device.'); }
   const [r, j] = await call('GET', '/users');
-  if (!r.ok) { $('people').innerHTML = ''; return say('peopleMsg', j.message, 'bad'); }
+  if (!r.ok) { $('people').innerHTML = ''; return say('peopleMsg', why(r, j), 'bad'); }
   const people = j.users;
   $('peopleTitle').textContent = people.length === 1 ? '1 registered person' : `${people.length} registered people`;
   say('peopleMsg', people.length ? '' : 'No one is registered yet. Use Register to add the first person.');
@@ -361,7 +371,7 @@ async function loadPeople() {
       b.classList.add('sure'); b.textContent = 'Confirm delete'; return;
     }
     const [r2, j2] = await call('DELETE', '/users/' + encodeURIComponent(b.dataset.u));
-    say('peopleMsg', r2.ok ? `Deleted ${b.dataset.u} and their face samples.` : j2.message, r2.ok ? 'good' : 'bad');
+    say('peopleMsg', r2.ok ? `Deleted ${b.dataset.u} and their face samples.` : why(r2, j2), r2.ok ? 'good' : 'bad');
     usersSeen = -1;
   });
 }
