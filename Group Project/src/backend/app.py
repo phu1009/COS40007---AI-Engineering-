@@ -1,24 +1,31 @@
 """Backend + web login page (Group Task 1: web login UI -> backend auth API -> Pi -> signed result).
 
     python -m src.backend.admin trust-device http://asl-pi.local:8000   # once: pin the Pi's public key
-    python -m src.backend.admin add-user phu --face-id s105027282       # once per person
     python -m src.backend.app                                           # then open http://localhost:8080
+
+People create their account on the page itself (Create account: user name, password, consent, then the
+face on the Pi camera). `python -m src.backend.admin add-user` is still there for administrators.
 
 Runs on the laptop (or on the Pi, next to the edge service). Standard library + `cryptography`.
 
 API (JSON; POST needs the header X-Requested-With: asl, so other sites cannot post here):
+    POST /api/register             {"username", "password", "display_name", "consent": true} -> 200 | 400 | 409
     POST /api/login                {"username", "password"} -> 200 login | 401 | 423 locked | 429
     GET  /api/login/<id>           progress of the face check (the page polls this)
     POST /api/login/<id>/retry     another face check (after RETRY / technical problem / spoof)
     POST /api/login/<id>/otp       send the one-time code (fallback when the face check cannot run)
     POST /api/login/<id>/otp/verify {"code"}
     GET  /api/me                   {"signed_in": false} or the user, how they signed in, recent activity
+    POST /api/account/face         add a face sample (signed in)
+    POST /api/account/password     {"current", "new"}
+    POST /api/account/delete       {"password"}: deletes the face data on the Pi, then the account
     POST /api/logout
 The session cookie is HttpOnly, SameSite=Strict, random and kept only in memory.
 """
 
 import argparse
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -89,7 +96,7 @@ def make_handler(svc, pi_origin, logo):
                     return self.send_error(404)
                 return self._send(200, f.read_bytes(), STATIC_TYPES[f.suffix])
             if path == "/api/config":
-                return self._json(200, {"logo": logo})
+                return self._json(200, {"logo": logo, "registration": bool(svc.R.get("enabled", True))})
             if path == "/api/me":
                 s = svc.session(self._token())
                 if s is None:
@@ -119,6 +126,18 @@ def make_handler(svc, pi_origin, logo):
             if path == "/api/login":
                 return self._login_reply(*svc.password_step(body.get("username"), body.get("password"),
                                                              self.client_address[0]))
+            if path == "/api/register":
+                return self._login_reply(*svc.register_step(body.get("username"), body.get("password"),
+                                                            body.get("display_name"), body.get("consent"),
+                                                            self.client_address[0]))
+            if path == "/api/account/face":
+                return self._login_reply(*svc.add_face(self._token()))
+            if path == "/api/account/password":
+                return self._json(*svc.change_password(self._token(), body.get("current"), body.get("new")))
+            if path == "/api/account/delete":
+                code, reply = svc.delete_account(self._token(), body.get("password"))
+                gone = [("Set-Cookie", f"{COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")] if code == 200 else []
+                return self._json(code, reply, gone)
             if path == "/api/logout":
                 svc.logout(self._token())
                 return self._json(200, {"message": "signed out"},
@@ -151,14 +170,15 @@ def main(argv=None):
     store = BackendStore(ROOT / cfg["storage"]["db"])
     device = store.device()
     url = args.pi or (device["url"] if device else cfg["device"]["url"])
-    pi = PiClient(url, cfg["device"].get("timeout_s", 4))
+    token = os.environ.get(cfg["device"].get("admin_token_env") or "ASL_ADMIN_TOKEN") or None
+    pi = PiClient(url, cfg["device"].get("timeout_s", 4), admin_token=token)
     svc = LoginService(cfg, store, pi, root=ROOT)
     if device is None:
         print("[backend] no trusted Pi yet: python -m src.backend.admin trust-device " + url)
     else:
         print(f"[backend] trusted Pi {device['device_id']} key_id {device['key_id']} at {url}")
-    if not store.accounts():
-        print("[backend] no accounts yet: python -m src.backend.admin add-user NAME --face-id FACE_USER_ID")
+    print(f"[backend] {len(store.accounts())} account(s); people can create one on the page"
+          + ("" if token else " (no ASL_ADMIN_TOKEN: the Pi's own Register tab stays open to the network)"))
     logo = next((f"/static/brand/{p.name}" for p in sorted((STATIC / "brand").glob("logo.*"))
                  if p.suffix in STATIC_TYPES), None)
     origin = "{0.scheme}://{0.netloc}".format(urlparse(url))

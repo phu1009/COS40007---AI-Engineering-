@@ -1,8 +1,12 @@
 # Backend + web login (src/backend, docs/backend/web-login.md)
-config_version: 1
+config_version: 2
 device:
   url: http://asl-pi.local:8000     # the Pi edge service; its key is pinned with `src.backend.admin trust-device`
   timeout_s: 4                      # HTTP timeout for one call to the Pi
+  admin_token_env: ASL_ADMIN_TOKEN  # if this environment variable is set, it is sent to the Pi's /register and
+                                    # DELETE /users (set the same value on the Pi so only the backend can register)
+registration:
+  enabled: true                     # the "Create account" tab: user name + password + consent, then the face on the Pi
 login:
   password_failures_lock: 5         # wrong passwords in a row before the account is locked
   lock_minutes: 15

@@ -8,11 +8,18 @@
                    RETRY / TECH_FAILURE / Pi unreachable -> try again, then the one-time-code fallback
   5. audit         every step is written to the audit table - without images
 
+Registration (create account) uses the same steps: user name + password + consent, then the face is
+registered on the Pi with its liveness check (POST /register, signed result "ENROLLED"), and only then is
+the account created. The Pi knows the account only by a random face id (u-xxxxxxxxxx), not by its name.
+Signed-in users can add a face sample, change the password, or delete the account together with the
+face data on the Pi.
+
 The flow runs in memory (one Login per browser login); accounts, the pinned device, used nonces and the
 audit trail are in BackendStore. HTTP lives in app.py; this module is tested without network or camera.
 """
 
 import collections
+import re
 import secrets
 import threading
 import time
@@ -25,6 +32,8 @@ from .pi_client import PiUnavailable
 FACE_PENDING, RETRY, OTP_OFFERED, OTP_SENT, SIGNED_IN, FAILED = (
     "face_pending", "retry", "otp_offered", "otp_sent", "signed_in", "failed")
 SECURITY_FAILS = ("SPOOF_SUSPECTED", "NO_MATCH")  # a face was shown and rejected: no fallback
+LOGIN, ENROLL = "login", "enroll"
+USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 
 
 @dataclass
@@ -48,6 +57,9 @@ class Login:
     otp_expires: float = 0.0
     otp_tries: int = 0
     session: str | None = None
+    purpose: str = LOGIN                # login | enroll (create account, or add a face sample)
+    mode: str = "new"                   # enroll: new account or "add" a sample to the signed-in account
+    pending: dict | None = None         # enroll "new": the account to create once the face is registered
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
@@ -70,6 +82,7 @@ class LoginService:
     def __init__(self, cfg, store, pi, clock=time.time, root=Path(".")):
         self.cfg, self.store, self.pi, self.clock = cfg, store, pi, clock
         self.L, self.O = cfg["login"], cfg["otp"]
+        self.R = cfg.get("registration") or {"enabled": True}
         self.session_s = float(cfg["session"]["minutes"]) * 60
         self.outbox = Path(root) / self.O.get("outbox", "logs/backend/otp_outbox.log")
         self.logins, self.sessions = {}, {}
@@ -124,18 +137,26 @@ class LoginService:
         login.attempt_id, login.result, login.hint = None, None, ""
         login.face_tries += 1
         try:
-            status, body = self.pi.start_attempt(login.id, login.nonce, login.face_user_id)
+            if login.purpose == ENROLL:
+                status, body = self.pi.start_register(login.id, login.nonce, login.face_user_id, mode=login.mode)
+            else:
+                status, body = self.pi.start_attempt(login.id, login.nonce, login.face_user_id)
         except PiUnavailable as e:
             self.store.audit("device_unavailable", login.username, error=str(e))
             return self._after_failure(login, "The face check device is not reachable.", tech=True)
         if status == 202:
             login.attempt_id, login.state = body["attempt_id"], FACE_PENDING
-            login.message = "Look at the camera."
+            login.message = ("Look straight at the camera and hold still." if login.purpose == ENROLL
+                             else "Look at the camera.")
             self.store.audit("face_started", login.username, attempt=login.attempt_id, try_no=login.face_tries)
         elif status == 423:
             login.face_tries = int(self.L["face_attempts"])  # the device locked this user: no more tries now
             login.security_fail = True
             self._fail(login, body.get("message") or "Face check locked on the device.")
+        elif login.purpose == ENROLL:  # 401 admin token, 409 sample limit, 503 recognition off
+            self.store.audit("device_refused", login.username, status=status, message=body.get("message"))
+            login.face_tries = int(self.L["face_attempts"])
+            self._fail(login, body.get("message") or f"The device refused the registration ({status}).")
         elif status == 404:
             self.store.audit("face_not_registered", login.username, face_user_id=login.face_user_id)
             login.face_tries = int(self.L["face_attempts"])
@@ -149,6 +170,8 @@ class LoginService:
         login.hint = hint
         if login.face_tries < int(self.L["face_attempts"]):
             login.state, login.message = RETRY, message
+        elif login.purpose == ENROLL:  # a face can only be registered with the live check
+            self._fail(login, message)
         elif not login.security_fail and self.O.get("enabled", True):
             self._offer_otp(login, message)
         else:
@@ -156,7 +179,9 @@ class LoginService:
 
     def _fail(self, login, message):
         login.state, login.message = FAILED, message
-        self.store.audit("login_failed", login.username, message=message, tries=login.face_tries)
+        event = "register_failed" if login.purpose == ENROLL and login.mode == "new" else (
+            "face_add_failed" if login.purpose == ENROLL else "login_failed")
+        self.store.audit(event, login.username, message=message, tries=login.face_tries)
 
     def poll(self, login_id):
         login = self.logins.get(login_id)
@@ -198,7 +223,7 @@ class LoginService:
     def _judge(self, login, signed):
         problems = S.check_result(signed, self.store.device(), login.id, login.nonce, login.issued_at,
                                   login.face_user_id, self.clock(), float(self.L["nonce_ttl_s"]),
-                                  float(self.L["max_clock_skew_s"]))
+                                  float(self.L["max_clock_skew_s"]), purpose=login.purpose)
         if not problems and not self.store.use_nonce(login.nonce):
             problems = ["nonce already used (replayed result)"]
         if problems:  # fail closed: an unverifiable result never signs anyone in, and no fallback
@@ -208,8 +233,10 @@ class LoginService:
             return self._fail(login, "The face check result could not be verified.")
         login.result = summarize(signed)
         decision = signed.get("decision")
-        self.store.audit("face_result", login.username, **{k: login.result[k] for k in
+        self.store.audit("face_result", login.username, purpose=login.purpose, **{k: login.result[k] for k in
                          ("decision", "reason", "score_live", "match_score", "attempt_id", "key_id")})
+        if login.purpose == ENROLL:
+            return self._judge_enroll(login, signed, decision)
         if decision == "PASS":
             return self._sign_in(login, "face")
         if decision in SECURITY_FAILS:
@@ -222,6 +249,121 @@ class LoginService:
         if decision == "RETRY":
             return self._after_failure(login, "The face check could not decide.", hint=signed.get("hint") or "")
         return self._after_failure(login, "The face check had a technical problem.", tech=True)
+
+    def _judge_enroll(self, login, signed, decision):
+        if decision == "ENROLLED":
+            if login.mode == "add":
+                login.state, login.message = SIGNED_IN, "Face sample added: the next logins can match it too."
+                self.store.audit("face_added", login.username, face_user_id=login.face_user_id)
+                return None
+            acc = login.pending
+            if self.store.account(login.username):  # taken meanwhile: undo the face registration
+                self._delete_face(login.face_user_id)
+                return self._fail(login, "This user name was taken meanwhile. Start again.")
+            self.store.add_account(login.username, acc["password_hash"], login.face_user_id, acc["display_name"])
+            self.store.audit("account_created", login.username, face_user_id=login.face_user_id,
+                             consent=acc["consent"], ip=login.ip)
+            login.pending = None
+            return self._sign_in(login, "face registration", "Account created. You are signed in.")
+        if decision == "DUPLICATE":
+            login.security_fail, login.face_tries = True, int(self.L["face_attempts"])
+            return self._fail(login, "This face is already registered to another account.")
+        if decision == "IDENTITY_MISMATCH":
+            return self._after_failure(login, "The face does not match this account's registered face.")
+        if decision == "SPOOF_SUSPECTED":
+            login.security_fail = True
+            msg = ("The requested head movement was not seen." if signed.get("reason") == "CHALLENGE_FAILED"
+                   else "The camera saw a photo, screen or video, not a live face.")
+            return self._after_failure(login, msg)
+        if decision == "RETRY":
+            return self._after_failure(login, "The face could not be registered yet.", hint=signed.get("hint") or "")
+        return self._after_failure(login, "The face registration had a technical problem.", tech=True)
+
+    # --- registration and account management ------------------------------------------------
+    def register_step(self, username, password, display_name=None, consent=False, ip="?"):
+        """Create account: checks, then the face registration on the Pi; the account exists once it succeeds."""
+        username = (username or "").strip().lower()
+        display_name = (display_name or "").strip()[:64] or None
+        if not self.R.get("enabled", True):
+            return 403, {"message": "Registration is closed on this server."}
+        if not self._ip_ok(ip):
+            return 429, {"message": "Too many attempts from this address. Wait 15 minutes."}
+        if not USERNAME.match(username):
+            return 400, {"message": "User name: 3-32 characters, lowercase letters, digits, '.', '_' or '-'."}
+        if not password or len(password) < 8 or password.lower() == username:
+            return 400, {"message": "Password: at least 8 characters, and not your user name."}
+        if consent is not True:
+            return 400, {"message": "Registering your face needs your consent."}
+        with self.lock:
+            self._expire()
+            taken = self.store.account(username) or any(
+                v.username == username and v.purpose == ENROLL and v.pending and v.state != FAILED
+                for v in self.logins.values())
+            if taken:
+                return 409, {"message": "This user name is taken."}
+            login = Login(secrets.token_urlsafe(16), username, f"u-{secrets.token_hex(5)}", ip, self.clock(),
+                          purpose=ENROLL, pending={"password_hash": S.hash_password(password),
+                                                   "display_name": display_name, "consent": "v1"})
+            self.logins[login.id] = login
+        self.store.audit("register_started", username, ip=ip, consent=True)
+        with login.lock:
+            self._start_face(login)
+        return 200, self.public(login)
+
+    def add_face(self, token):
+        s = self.session(token)
+        if s is None:
+            return 401, {"message": "Sign in first."}
+        if not s.get("face_user_id"):
+            return 409, {"message": "This account has no registered face."}
+        login = Login(secrets.token_urlsafe(16), s["username"], s["face_user_id"], s.get("ip", "?"), self.clock(),
+                      purpose=ENROLL, mode="add", session=token)
+        with self.lock:
+            self.logins[login.id] = login
+        with login.lock:
+            self._start_face(login)
+        return 200, self.public(login)
+
+    def change_password(self, token, current, new):
+        s = self.session(token)
+        if s is None:
+            return 401, {"message": "Sign in first."}
+        acc = self.store.account(s["username"])
+        if not S.check_password(current, acc["password_hash"]):
+            self.store.audit("password_change_failed", s["username"])
+            return 403, {"message": "The current password is wrong."}
+        if not new or len(new) < 8 or new.lower() == s["username"]:
+            return 400, {"message": "New password: at least 8 characters, and not your user name."}
+        self.store.update_account(s["username"], password_hash=S.hash_password(new))
+        self.store.audit("password_changed", s["username"])
+        return 200, {"message": "Password changed."}
+
+    def _delete_face(self, face_user_id):
+        """True when the Pi no longer holds this face (deleted now, or not there)."""
+        try:
+            status, _ = self.pi.delete_user(face_user_id)
+        except PiUnavailable:
+            return False
+        return status in (200, 404)
+
+    def delete_account(self, token, password):
+        """Right to erasure: the face data on the Pi first, then the account; both or nothing."""
+        s = self.session(token)
+        if s is None:
+            return 401, {"message": "Sign in first."}
+        acc = self.store.account(s["username"])
+        if not S.check_password(password, acc["password_hash"]):
+            self.store.audit("delete_refused", s["username"], reason="wrong password")
+            return 403, {"message": "The password is wrong."}
+        if acc["face_user_id"] and not self._delete_face(acc["face_user_id"]):
+            return 503, {"message": "The face data on the device could not be deleted (device offline or refused). "
+                                    "Nothing was deleted; try again later."}
+        self.store.delete_account(s["username"])
+        self.store.audit("account_deleted", s["username"], face_user_id=acc["face_user_id"])
+        with self.lock:
+            for k in [k for k, v in self.sessions.items() if v["username"] == s["username"]]:
+                del self.sessions[k]
+        return 200, {"message": "Your account and your face data were deleted."}
 
     def retry_face(self, login_id):
         login = self.logins.get(login_id)
@@ -285,13 +427,14 @@ class LoginService:
             return 200, self.public(login)
 
     # --- 5. sessions ---------------------------------------------------------------------------
-    def _sign_in(self, login, method):
+    def _sign_in(self, login, method, message=None):
         token = secrets.token_urlsafe(32)
         with self.lock:
             self.sessions[token] = {"username": login.username, "method": method, "created": self.clock(),
                                     "expires": self.clock() + self.session_s, "result": login.result,
                                     "ip": login.ip}
-        login.state, login.session, login.message = SIGNED_IN, token, f"Signed in with password + {method}."
+        login.state, login.session = SIGNED_IN, token
+        login.message = message or f"Signed in with password + {method}."
         self.store.audit("signed_in", login.username, method=method, ip=login.ip)
 
     def session(self, token):
@@ -317,7 +460,8 @@ class LoginService:
 
     def public(self, login):
         """The login as the page sees it (no nonce, code or session token)."""
-        return {"login_id": login.id, "state": login.state, "message": login.message, "hint": login.hint,
+        return {"login_id": login.id, "purpose": login.purpose, "mode": login.mode, "state": login.state,
+                "message": login.message, "hint": login.hint,
                 "face_tries": login.face_tries, "face_attempts": int(self.L["face_attempts"]),
                 "can_retry": login.state == RETRY, "can_otp": login.state in (OTP_OFFERED, OTP_SENT),
                 "result": login.result, "stream_url": self.pi.stream_url if login.face_user_id else None}
