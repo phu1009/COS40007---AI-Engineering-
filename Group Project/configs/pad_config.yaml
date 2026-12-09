@@ -63,9 +63,9 @@ runtime:
   camera_height: 480
   camera_idle_off_s: 30   # camera view: camera off this long after the last browser stopped watching
   mirror_view: true       # camera view shown like a mirror (turning left moves the face left)
-  idle_score: false       # camera view: live score on the face box only while a check runs; when idle the
-                          # box is neutral, so the always-on login view is not a free score oracle for
-                          # tuning a spoof (counted, rate-limited attempts still show it)
+  idle_score: true        # camera view: live score on the face box also when no check runs (demo / report
+                          # evidence; the view is only reachable on the team's own hotspot). false = score
+                          # only during a check, so an open network cannot use it to tune a photo or screen
 recognition:              # who is it? - runs only after the liveness check passed (src/edge/identity.py)
   enabled: true           # false = liveness-only service, /register switched off
   model:

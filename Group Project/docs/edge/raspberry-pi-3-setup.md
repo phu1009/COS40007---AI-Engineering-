@@ -122,10 +122,11 @@ python -m src.edge.app --camera usb             # USB webcam (usb:1 for /dev/vid
 On your laptop or phone (same Wi-Fi) open **http://asl-pi.local:8000**. Click **Start check**
 (or press Enter in the SSH window) and look at the camera for about 2 seconds.
 
-**Camera view (default).** The page shows the live camera like a mirror, with the face box, so people
-can place their face, follow the challenge requests and see what is being checked. The liveness score is
-drawn on the box only while a check runs (`runtime.idle_score: false`): a score that is always on screen
-would let someone tune a photo or screen against it without a single counted attempt. The camera runs while a browser shows the view or a check runs, and switches off 30 s after
+**Camera view (default).** The page shows the live camera like a mirror, with the face box and its
+liveness score, so people can place their face, follow the challenge requests and see what is being
+checked. The score is shown all the time (`runtime.idle_score: true`), which is fine on the team's own
+hotspot; on a network others can join, set it to `false` so the score appears only during a check - an
+always-on score lets someone tune a photo or screen against it without a single counted attempt. The camera runs while a browser shows the view or a check runs, and switches off 30 s after
 the last viewer left (`runtime.camera_idle_off_s`). Frames go only to browsers on the same network
 (plain HTTP, no password: use the team's own hotspot, not a shared Wi-Fi), they are never stored, and no
 image is sent to a cloud service.

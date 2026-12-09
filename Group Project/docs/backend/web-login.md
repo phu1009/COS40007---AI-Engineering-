@@ -115,7 +115,7 @@ phones).
    *Live view:* when the Pi runs in camera view, the camera window shows the Pi's live view from the
    moment the page opens (`GET /api/camera`), so people line up their face while typing the password. It
    is marked "Live, not recorded", stops while the tab is hidden and after signing in (the Pi switches the
-   camera off 30 s later), and shows no liveness score until a check runs. In privacy mode, or with the
+   camera off 30 s later), and shows the face box with its liveness score (`runtime.idle_score`). In privacy mode, or with the
    Pi offline, the window says so instead of staying black.
 3. **Verify** – the Pi's result is trusted only if all of these hold (`src/backend/security.py`):
    it comes from the pinned device and its Ed25519 signature verifies with the pinned key; it carries this

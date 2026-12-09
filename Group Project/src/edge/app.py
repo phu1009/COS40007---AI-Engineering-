@@ -410,7 +410,7 @@ def draw(frame, face, obs, preview, attempt, last, info, chal=None, full=True, m
         if obs.reason == D.OK and preview is not None:
             live = preview >= info["threshold"]
             color, label = ((60, 180, 75) if live else (40, 40, 220)), f"{'live' if live else 'spoof?'} {preview:.2f}"
-        elif obs.reason == D.OK:  # idle browser view: a face is there, the score is not shown (runtime.idle_score)
+        elif obs.reason == D.OK:  # idle browser view with runtime.idle_score: false: no score
             color, label = (235, 235, 235), "face found"
         else:
             color, label = (0, 165, 255), obs.reason.lower().replace("_", " ")
@@ -495,7 +495,7 @@ def main(argv=None):
     view = not args.privacy
     policy = CameraPolicy(view, rt.get("camera_idle_off_s", 30))
     mirror = bool(rt.get("mirror_view", True))
-    idle_score = bool(rt.get("idle_score", False))
+    idle_score = bool(rt.get("idle_score", True))
     state = SharedState(view)
     state.device = {"device_id": device_id, "key_id": signer.key_id, "public_key": signer.public_b64,
                     "signature_alg": "Ed25519"}
