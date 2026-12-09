@@ -124,7 +124,8 @@ On your laptop or phone (same Wi-Fi) open **http://asl-pi.local:8000**. Click **
 
 **Camera view (default).** The page shows the live camera like a mirror, with the face box and its
 liveness score, so people can place their face, follow the challenge requests and see what is being
-checked. The score is shown all the time (`runtime.idle_score: true`), which is fine on the team's own
+checked. The score on the box is the median of the last 12 valid frames - the same rule as the
+decision - so one blurred frame of a phone screen cannot turn it green. It is shown all the time (`runtime.idle_score: true`), which is fine on the team's own
 hotspot; on a network others can join, set it to `false` so the score appears only during a check - an
 always-on score lets someone tune a photo or screen against it without a single counted attempt. The camera runs while a browser shows the view or a check runs, and switches off 30 s after
 the last viewer left (`runtime.camera_idle_off_s`). Frames go only to browsers on the same network

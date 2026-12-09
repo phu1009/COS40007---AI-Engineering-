@@ -44,6 +44,7 @@ HTTP API (port 8000):
 
 import argparse
 import base64
+import collections
 import copy
 import datetime as dt
 import hmac
@@ -544,6 +545,9 @@ def main(argv=None):
           f"threshold={cfg['decision']['threshold']} challenge={'on' if chal_on else 'off'} key_id={signer.key_id} "
           f"settings={pipe.settings}")
     attempt, meta, last, preview_score = None, {}, None, None
+    # the score on the face box is the same rule as the decision: median p_live of the last
+    # frames_per_attempt valid frames (one blurry frame of a phone screen cannot turn it green)
+    recent = collections.deque(maxlen=int(cfg["decision"]["frames_per_attempt"]))
     chal, pending = None, None   # challenge in progress; passive result waiting for the challenge
     ident, profile, samples = I.IdentityRequest(), None, []
     fps, loop_ms, det_hist, pad_hist = 0.0, [], [], []
@@ -585,6 +589,7 @@ def main(argv=None):
                     profile = "enroll" if ident.purpose == I.ENROLL else None
                     acfg = cfg_enroll if ident.purpose == I.ENROLL else cfg
                     attempt = D.Attempt(acfg, attempt_id=req["attempt_id"])
+                    recent.clear()  # during a check the box shows this check's frames only
                     meta = {"session_id": req["session_id"], "nonce": req["nonce"], "camera_start_ms": 0.0}
                     gpio.busy()
                     if not camera_on:
@@ -637,8 +642,11 @@ def main(argv=None):
                     obs = D.FrameObservation(D.NO_FACE)
                 if attempt is not None:
                     attempt.add(obs)
-                preview_score = (obs.p_live if preview_score is None or obs.p_live is None
-                                 else 0.6 * preview_score + 0.4 * obs.p_live)
+                if obs.p_live is not None:
+                    recent.append(obs.p_live)
+                elif obs.reason == D.NO_FACE:  # the person left: start over
+                    recent.clear()
+                preview_score = statistics.median(recent) if recent else None
 
             # 3. passive check done -> challenge (when on and the check passed) -> finish
             if attempt is not None and pending is None and attempt.done():
