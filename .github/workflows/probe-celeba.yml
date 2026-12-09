@@ -13,32 +13,19 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - run: pip install -q huggingface_hub pyarrow requests pillow
-      - name: Probe 2
-        shell: python
+      - name: Probe 3 (zip layouts)
         run: |
-          import json, requests, io, collections
-          import pyarrow.parquet as pq
-          from huggingface_hub import HfApi, hf_hub_download
-          api = HfApi()
-          for repo in ["nguyenkhoa/celeba-spoof-for-face-antispoofing-test", "khanhduong/CelebA-Spoof-Silent_FAS",
-                       "namkuner/CelebA-Spoof-Dataset", "Camilotabares1/celebA_spoof_full_sample",
-                       "Camilotabares1/celebA_spoof_sample_split"]:
-              r = requests.get("https://datasets-server.huggingface.co/info", params={"dataset": repo}, timeout=60)
-              print("INFO2", repo, r.text[:1500])
-              try:
-                  files = list(api.list_repo_tree(repo, repo_type="dataset", recursive=True))
-                  print("FILES2", repo, len(files), [(f.path, getattr(f, "size", None)) for f in files[:15]])
-              except Exception as e:
-                  print("FILES2", repo, "error", e)
-          repo = "Ar4ikov/celebA_spoof"
-          names = sorted(f.path for f in api.list_repo_tree(repo, repo_type="dataset", path_in_repo="data"))
-          small = [n for n in names if "test-00064" in n][0]
-          f = hf_hub_download(repo, small, repo_type="dataset")
-          t = pq.read_table(f)
-          print("ROWS", t.num_rows, t.schema)
-          paths = [x["path"] for x in t.column("Filepath").to_pylist()[:2000]]
-          print("PATHS", paths[:20], paths[-5:])
-          print("CLASSES", collections.Counter(t.column("Class").to_pylist()))
-          import PIL.Image as I
-          for x in t.column("Filepath").to_pylist()[:3]:
-              im = I.open(io.BytesIO(x["bytes"])); print("IMG", im.size, im.mode)
+          set -x
+          df -h / | tail -1
+          B=https://huggingface.co/datasets/khanhduong/CelebA-Spoof-Silent_FAS/resolve/main
+          curl -sL $B/CelebA_Spoof_Valid.zip.001 -o v.zip; ls -la v.zip
+          unzip -l v.zip | head -30; unzip -l v.zip | tail -3
+          unzip -Z1 v.zip | awk -F/ '{print $1"/"$2"/"$3}' | sort | uniq -c | sort -rn | head -40
+          unzip -Z1 v.zip | grep -iv '\.\(jpg\|png\)$' | head -40
+          rm v.zip
+          curl -sL $B/CelebA_Spoof_crop.zip.001 -o c1; curl -sL $B/CelebA_Spoof_crop.zip.002 -o c2; cat c1 c2 > c.zip; rm c1 c2
+          unzip -l c.zip | head -30; unzip -l c.zip | tail -3
+          unzip -Z1 c.zip | awk -F/ '{print $1"/"$2"/"$3"/"$4}' | sort | uniq -c | sort -rn | head -60
+          unzip -Z1 c.zip | grep -iv '\.\(jpg\|png\)$' | head -40
+          rm c.zip
+          curl -sL https://huggingface.co/datasets/namkuner/CelebA-Spoof-Dataset/resolve/main/onstart.sh
