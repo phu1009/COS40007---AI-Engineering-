@@ -19,7 +19,15 @@ API (JSON; POST needs the header X-Requested-With: asl, so other sites cannot po
     POST /api/account/face         add a face sample (signed in)
     POST /api/account/password     {"current", "new"}
     POST /api/account/delete       {"password"}: deletes the face data on the Pi, then the account
+    GET  /api/me/face              own samples on the Pi, with photos if they were kept
+    POST /api/account/photos/delete  withdraw the photo consent: the Pi deletes the photos
     POST /api/logout
+
+Administration (/admin; accounts with role "admin", see `admin set-role`):
+    GET  /api/admin/overview | /api/admin/account/<user> | /api/admin/face/<face id>
+    POST /api/admin/account/<user>/unlock | role {"role"} | password {"password"} | delete
+    POST /api/admin/face/<face id>/link {"username", "password", "display_name"} | delete | photos/delete
+    POST /api/admin/face/<face id>/sample/<template id>/delete
 The session cookie is HttpOnly, SameSite=Strict, random and kept only in memory.
 """
 
@@ -28,10 +36,11 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import yaml
 
+from .console import AdminConsole
 from .pi_client import PiClient
 from .service import SIGNED_IN, LoginService
 from .store import BackendStore
@@ -39,6 +48,7 @@ from .store import BackendStore
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ROOT / "configs" / "backend_config.yaml"
 PAGE = ROOT / "web" / "index.html"
+ADMIN_PAGE = ROOT / "web" / "admin.html"
 STATIC = (ROOT / "src" / "edge" / "web" / "static").resolve()  # same fonts and logo as the Pi page
 STATIC_TYPES = {".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
                 ".webp": "image/webp"}
@@ -46,6 +56,7 @@ COOKIE = "asl_session"
 
 
 def make_handler(svc, pi_origin, logo):
+    console = AdminConsole(svc)
     csp = ("default-src 'self'; img-src 'self' data: " + pi_origin + "; style-src 'self' 'unsafe-inline'; "
            "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 
@@ -90,6 +101,16 @@ def make_handler(svc, pi_origin, logo):
             path = urlparse(self.path).path
             if path in ("/", "/index.html"):
                 return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            if path in ("/admin", "/admin/"):
+                return self._send(200, ADMIN_PAGE.read_bytes(), "text/html; charset=utf-8")
+            if path == "/api/me/face":
+                return self._json(*svc.my_face(self._token()))
+            if path == "/api/admin/overview":
+                return self._json(*console.overview(self._token()))
+            if path.startswith("/api/admin/account/"):
+                return self._json(*console.account(self._token(), unquote(path.split("/")[4])))
+            if path.startswith("/api/admin/face/"):
+                return self._json(*console.face(self._token(), unquote(path.split("/")[4])))
             if path.startswith("/static/"):
                 f = (STATIC / path[len("/static/"):]).resolve()
                 if not f.is_relative_to(STATIC) or f.suffix not in STATIC_TYPES or not f.is_file():
@@ -103,7 +124,7 @@ def make_handler(svc, pi_origin, logo):
                     return self._json(200, {"signed_in": False})
                 events = [{"ts": e["ts"], "event": e["event"], "detail": json.loads(e["detail"] or "{}")}
                           for e in svc.store.audit_log(s["username"], 12)]
-                return self._json(200, {"signed_in": True, "username": s["username"], "display_name": s["display_name"],
+                return self._json(200, {"signed_in": True, "username": s["username"], "role": s["role"], "display_name": s["display_name"],
                                         "method": s["method"], "signed_in_at": s["created"],
                                         "expires": s["expires"], "result": s["result"],
                                         "face_user_id": s["face_user_id"], "activity": events})
@@ -129,7 +150,11 @@ def make_handler(svc, pi_origin, logo):
             if path == "/api/register":
                 return self._login_reply(*svc.register_step(body.get("username"), body.get("password"),
                                                             body.get("display_name"), body.get("consent"),
-                                                            self.client_address[0]))
+                                                            self.client_address[0], body.get("keep_photo") is True))
+            if path == "/api/account/photos/delete":
+                return self._json(*svc.delete_my_photos(self._token()))
+            if len(parts) >= 5 and parts[:2] == ["api", "admin"]:
+                return self._json(*self._admin_post(parts, body))
             if path == "/api/account/face":
                 return self._login_reply(*svc.add_face(self._token()))
             if path == "/api/account/password":
@@ -151,6 +176,29 @@ def make_handler(svc, pi_origin, logo):
                 if action == "otp/verify":
                     return self._login_reply(*svc.verify_otp(lid, body.get("code")))
             self.send_error(404)
+
+        def _admin_post(self, parts, body):
+            tok, kind, target, action = self._token(), parts[2], unquote(parts[3]), "/".join(parts[4:])
+            if kind == "account":
+                if action == "unlock":
+                    return console.unlock(tok, target)
+                if action == "role":
+                    return console.set_role(tok, target, body.get("role"))
+                if action == "password":
+                    return console.reset_password(tok, target, body.get("password"))
+                if action == "delete":
+                    return console.delete_account(tok, target)
+            if kind == "face":
+                if action == "link":
+                    return console.link_face(tok, target, body.get("username"), body.get("password"),
+                                             body.get("display_name"))
+                if action == "delete":
+                    return console.delete_face(tok, target)
+                if action == "photos/delete":
+                    return console.delete_photos(tok, target)
+                if len(parts) == 7 and parts[4] == "sample" and parts[6] == "delete":
+                    return console.delete_sample(tok, target, unquote(parts[5]))
+            return 404, {"message": "unknown admin action"}
 
     return Handler
 

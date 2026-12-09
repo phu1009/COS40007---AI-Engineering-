@@ -1,6 +1,6 @@
 # Versioned runtime configuration for the anti-spoofing (PAD) check.
 # Any change here is committed and released with a new config_version.
-config_version: 8
+config_version: 9
 model:
   name: minifasnet-baseline
   version: 0.1.0          # pad-model vMAJOR.MINOR.PATCH
@@ -87,6 +87,8 @@ enrollment:               # POST /register (registration of a user's face)
   consent_version: consent-v1 # text shown on the register page; stored with each user
   store: userdata/users.db    # SQLite, git-ignored; templates AES-256-GCM encrypted
   key_file: keys/template_key.bin  # created on first run, mode 600, never leaves the Pi
+  keep_photos: true            # with the person's separate consent: the 112x112 face crop of each sample,
+                               # encrypted like the templates, shown only on the backend's admin page
 logging:
   store_face_images: false
   attempts_log: logs/attempts.jsonl

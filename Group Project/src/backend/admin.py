@@ -6,6 +6,7 @@
     python -m src.backend.admin passwd USER | set-face USER FACE_ID | set-face USER --none
     python -m src.backend.admin unlock USER | delete USER
     python -m src.backend.admin sync-names        # show each account's name in the Pi's people list
+    python -m src.backend.admin set-role USER admin   # USER can open /admin (after signing in) - the first admin
 
 --face-id is the user id the person registered with on the Pi page (Register tab). Passwords are typed
 at a hidden prompt (or --password-stdin for scripts) and stored only as scrypt hashes.
@@ -55,6 +56,9 @@ def main(argv=None):
     for name in ("unlock", "delete"):
         sub.add_parser(name).add_argument("username")
     sub.add_parser("sync-names", help="send each account's display name to the Pi (needs ASL_ADMIN_TOKEN)")
+    r = sub.add_parser("set-role", help="admin: can open /admin after signing in; user: cannot")
+    r.add_argument("username")
+    r.add_argument("role", choices=("user", "admin"))
     sub.add_parser("list")
     sub.add_parser("device")
     au = sub.add_parser("audit")
@@ -111,9 +115,15 @@ def main(argv=None):
                 raise SystemExit(f"cannot reach the Pi: {e}") from e
             print(f"{a['username']:16s} {a['face_user_id']:16s} -> {name!r}: "
                   + ("ok" if status == 200 else f"{status} {body.get('message', '')}"))
+    elif args.cmd == "set-role":
+        if not store.account(args.username):
+            raise SystemExit(f"no account {args.username}")
+        store.update_account(args.username, role=args.role)
+        store.audit("role_changed", args.username, role=args.role, by="cli")
+        print(f"{args.username} is now {args.role}")
     elif args.cmd == "list":
         for a in store.accounts():
-            print(f"{a['username']:16s} face={a['face_user_id'] or '-':16s} {a['display_name'] or ''}"
+            print(f"{a['username']:16s} {a['role']:6s} face={a['face_user_id'] or '-':16s} {a['display_name'] or ''}"
                   + ("  LOCKED" if a["locked_until"] > dt.datetime.now().timestamp() else ""))
     elif args.cmd == "device":
         d = store.device()

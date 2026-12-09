@@ -27,12 +27,14 @@ class FakePi:
     """Answers like src/edge/app.py: start_attempt -> 202, result -> signed dict."""
 
     stream_url = "http://pi.test/stream.mjpg"
+    url = "http://pi.test"
 
     def __init__(self, signer, clock, device_id="asl-pi"):
         self.signer, self.clock, self.device_id = signer, clock, device_id
         self.outcomes, self.requests, self.down, self.start_status = [], [], False, 202
         self.edit = None  # function(signed) -> signed, to simulate tampering
         self.faces, self.deleted, self.delete_status = set(), [], 200
+        self.users = {}  # what the Pi stores: {face id: {display_name, templates, photo_consent, photos}}
 
     def start_attempt(self, session_id, nonce, user_id=None):
         if self.down:
@@ -40,18 +42,71 @@ class FakePi:
         self.requests.append({"session_id": session_id, "nonce": nonce, "user_id": user_id, "purpose": "login"})
         return self.start_status, {"attempt_id": f"a{len(self.requests)}", "message": "busy"}
 
-    def start_register(self, session_id, nonce, user_id, display_name=None, mode="new"):
+    def start_register(self, session_id, nonce, user_id, display_name=None, mode="new", keep_photo=False):
         if self.down:
             raise PiUnavailable("pi.test: no route")
         self.requests.append({"session_id": session_id, "nonce": nonce, "user_id": user_id, "purpose": "enroll",
-                              "mode": mode, "display_name": display_name})
+                              "mode": mode, "display_name": display_name, "keep_photo": keep_photo})
         return self.start_status, {"attempt_id": f"a{len(self.requests)}", "message": "refused"}
 
     def delete_user(self, user_id):
         if self.down:
             raise PiUnavailable("pi.test: no route")
         self.deleted.append(user_id)
+        self.users.pop(user_id, None)
         return self.delete_status, {}
+
+    def add_face(self, uid, name, n=1, photos=False):
+        self.users[uid] = {"display_name": name, "templates": [f"t{uid}{i}" for i in range(n)],
+                           "photo_consent": photos, "photos": {f"t{uid}{i}": "data:image/jpeg;base64,AA" for i in range(n)}
+                           if photos else {}}
+
+    def _up(self):
+        if self.down:
+            raise PiUnavailable("pi.test: no route")
+
+    def list_users(self):
+        self._up()
+        return 200, {"users": [{"user_id": k, "display_name": u["display_name"], "templates": len(u["templates"]),
+                                "photo_consent": int(u["photo_consent"]), "created_at": "t", "last_login_at": None}
+                               for k, u in self.users.items()]}
+
+    def user_detail(self, uid):
+        self._up()
+        u = self.users.get(uid)
+        if u is None:
+            return 404, {"message": "not registered"}
+        return 200, {"user": {"user_id": uid, "display_name": u["display_name"], "photo_consent": int(u["photo_consent"]),
+                              "templates": len(u["templates"])},
+                     "samples": [{"template_id": t, "created_at": "t", "quality": {}, "photo": u["photos"].get(t)}
+                                 for t in u["templates"]], "events": []}
+
+    def delete_sample(self, uid, tid):
+        self._up()
+        u = self.users.get(uid)
+        if u is None or tid not in u["templates"]:
+            return 404, {"message": "no such sample"}
+        if len(u["templates"]) == 1:
+            return 409, {"message": "only sample"}
+        u["templates"].remove(tid)
+        u["photos"].pop(tid, None)
+        return 200, {"deleted": tid}
+
+    def set_photo_consent(self, uid, consent):
+        self._up()
+        if uid not in self.users:
+            return 404, {"message": "not registered"}
+        self.users[uid]["photo_consent"] = consent
+        if not consent:
+            self.users[uid]["photos"] = {}
+        return 200, {"updated": uid}
+
+    def rename_user(self, uid, name):
+        self._up()
+        if uid not in self.users:
+            return 404, {"message": "not registered"}
+        self.users[uid]["display_name"] = name
+        return 200, {"updated": uid}
 
     def result(self, attempt_id):
         if self.down:
@@ -70,10 +125,20 @@ class FakePi:
             res["identity"] = {"mode": req["mode"], "user_id": req["user_id"], "template_id": 1}
             if decision == "ENROLLED":
                 self.faces.add(req["user_id"])
+                uid = req["user_id"]
+                if req["mode"] == "new":
+                    self.add_face(uid, req["display_name"], 1, req.get("keep_photo", False))
+                elif uid in self.users:
+                    t = f"t{uid}{len(self.users[uid]['templates'])}"
+                    self.users[uid]["templates"].append(t)
+                    if self.users[uid]["photo_consent"]:
+                        self.users[uid]["photos"][t] = "data:image/jpeg;base64,AA"
         signed = self.signer.sign(res)
         return 200, (self.edit(signed) if self.edit else signed)
 
     def status(self):
+        if self.down:
+            raise PiUnavailable("pi.test: no route")
         return {"hint": "Hold still", "attempt_valid": 5, "attempt_needed": 12, "camera_on": True, "challenge": None}
 
 
@@ -353,3 +418,110 @@ def test_registration_result_must_be_for_the_requested_face(env):
     problems = S.check_result(signed, store.device(), login_obj.id, login_obj.nonce, login_obj.issued_at,
                               login_obj.face_user_id, clock(), purpose="login")
     assert any("purpose" in p for p in problems)
+
+
+# --- photos and the admin console ----------------------------------------------------------------
+from src.backend.console import AdminConsole  # noqa: E402
+
+
+def test_photo_consent_is_passed_to_the_pi_and_shown_to_the_owner(env):
+    svc, pi, store, *_ = env
+    _, body = svc.register_step("newbie", "good password", "New Person", True, ip="x", keep_photo=True)
+    assert pi.requests[-1]["keep_photo"] is True
+    svc.poll(body["login_id"])
+    token = svc.logins[body["login_id"]].session
+    status, mine = svc.my_face(token)
+    assert status == 200 and mine["face"]["photo_consent"] and mine["face"]["samples"][0]["photo"]
+    assert svc.delete_my_photos(token)[0] == 200
+    face = svc.my_face(token)[1]["face"]
+    assert not face["photo_consent"] and face["samples"][0]["photo"] is None and len(face["samples"]) == 1
+    _, body = svc.register_step("other", "good password", None, True, ip="x")
+    assert pi.requests[-1]["keep_photo"] is False
+
+
+def admin_env(env):
+    svc, pi, store, clock, _ = env
+    store.update_account("phu", role="admin")
+    pi.add_face("s01", "Phu", 2, photos=True)
+    pi.add_face("orphan1", "Registered on the Pi", 1, photos=True)
+    store.add_account("linh", S.hash_password("linh password"), "u-linh", "Linh")
+    pi.add_face("u-linh", "Linh", 1)
+    return AdminConsole(svc), signed_in(svc), svc, pi, store
+
+
+def test_only_admins_open_the_console(env):
+    console, token, svc, pi, store = admin_env(env)
+    assert console.overview("no-session")[0] == 401
+    _, body = login(svc, "linh", "linh password")
+    pi_req = svc.logins[body["login_id"]]
+    svc.poll(pi_req.id)
+    assert console.overview(pi_req.session)[0] == 403
+    status, ov = console.overview(token)
+    assert status == 200 and ov["counts"] == {"accounts": 3, "admins": 1, "faces": 3, "unlinked": 1, "locked": 0,
+                                               "photos": 2}
+    assert [f["user_id"] for f in ov["unlinked"]] == ["orphan1"]
+    phu = next(a for a in ov["accounts"] if a["username"] == "phu")
+    assert phu["face"]["templates"] == 2 and phu["last_sign_in"] and "password_hash" not in str(ov)
+
+
+def test_admin_sees_photos_and_every_view_is_audited(env):
+    console, token, svc, pi, store = admin_env(env)
+    status, face = console.face(token, "s01")
+    assert status == 200 and all(x["photo"] for x in face["samples"])
+    viewed = [e for e in store.audit_log(None, 5) if e["event"] == "admin_viewed_face"]
+    assert viewed and '"by": "phu"' in viewed[0]["detail"]
+
+
+def test_admin_account_actions(env):
+    console, token, svc, pi, store = admin_env(env)
+    store.update_account("linh", locked_until=clock_far(), failed_passwords=5)
+    assert console.unlock(token, "linh")[0] == 200 and store.account("linh")["locked_until"] == 0
+    assert console.set_role(token, "phu", "user")[0] == 409  # not your own role
+    assert console.set_role(token, "linh", "boss")[0] == 400
+    assert console.set_role(token, "linh", "admin")[0] == 200 and store.account("linh")["role"] == "admin"
+    assert console.reset_password(token, "linh", "short")[0] == 400
+    assert console.reset_password(token, "linh", "temporary pw 1")[0] == 200
+    assert login(svc, "linh", "temporary pw 1")[0] == 200
+    assert console.delete_account(token, "phu")[0] == 409  # not yourself
+    assert console.delete_account(token, "linh")[0] == 200
+    assert store.account("linh") is None and "u-linh" not in pi.users
+
+
+def clock_far():
+    return 4_000_000_000.0
+
+
+def test_admin_face_actions(env):
+    console, token, svc, pi, store = admin_env(env)
+    assert console.delete_sample(token, "s01", "ts011")[0] == 200 and pi.users["s01"]["templates"] == ["ts010"]
+    assert console.delete_sample(token, "s01", "ts010")[0] == 409  # the only one left
+    assert console.delete_photos(token, "s01")[0] == 200 and pi.users["s01"]["photos"] == {}
+    assert console.delete_face(token, "s01")[0] == 409  # belongs to an account
+    assert console.link_face(token, "orphan1", "phu", "some password")[0] == 409  # user name taken
+    assert console.link_face(token, "orphan1", "ann", "short")[0] == 400
+    assert console.link_face(token, "nope", "ann", "ann password")[0] == 404
+    status, _ = console.link_face(token, "orphan1", "ann", "ann password", "Ann")
+    assert status == 200 and store.account("ann")["face_user_id"] == "orphan1" and pi.users["orphan1"]["display_name"] == "Ann"
+    assert console.link_face(token, "orphan1", "ann2", "ann password")[0] == 409  # already linked
+    pi.add_face("orphan2", "X", 1)
+    assert console.delete_face(token, "orphan2")[0] == 200 and "orphan2" not in pi.users
+    events = {e["event"] for e in store.audit_log(None, 50)}
+    assert {"admin_deleted_sample", "admin_deleted_photos", "admin_linked_face", "admin_deleted_face"} <= events
+
+
+def test_admin_overview_when_the_device_is_offline(env):
+    console, token, svc, pi, store = admin_env(env)
+    pi.down = True
+    status, ov = console.overview(token)
+    assert status == 200 and ov["device"]["reachable"] is False and ov["device"]["faces_error"]
+    assert ov["counts"]["accounts"] == 3 and ov["unlinked"] == []
+
+
+def test_deleted_account_session_ends(env):
+    console, token, svc, pi, store = admin_env(env)
+    _, body = login(svc, "linh", "linh password")
+    svc.poll(body["login_id"])
+    linh_token = svc.logins[body["login_id"]].session
+    assert svc.session(linh_token)
+    console.delete_account(token, "linh")
+    assert svc.session(linh_token) is None

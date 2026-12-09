@@ -46,12 +46,34 @@ class PiClient:
         """(http status, body): 202 {"attempt_id"} | 404 unknown user | 409 busy | 423 locked | 503."""
         return self._call("POST", "/attempt", {"session_id": session_id, "nonce": nonce, "user_id": user_id})
 
-    def start_register(self, session_id, nonce, user_id, display_name=None, mode="new"):
+    def start_register(self, session_id, nonce, user_id, display_name=None, mode="new", keep_photo=False):
         """Face registration with liveness on the Pi (the person agreed on the web page).
         (http status, body): 202 {"attempt_id"} | 400 | 401 admin token | 404 | 409 | 503."""
         return self._call("POST", "/register", {"session_id": session_id, "nonce": nonce, "user_id": user_id,
-                                                "display_name": display_name, "consent": True, "mode": mode},
+                                                "display_name": display_name, "consent": True, "mode": mode,
+                                                "keep_photo": bool(keep_photo)}, admin=True)
+
+    def list_users(self):
+        """(http status, body): 200 {"users": [...]} with samples, last login and photo consent per face."""
+        return self._call("GET", "/users", admin=True)
+
+    def user_detail(self, user_id):
+        """(http status, body): 200 {"user", "samples": [{template_id, created_at, quality, photo}], "events"}."""
+        from urllib.parse import quote
+
+        return self._call("GET", f"/users/{quote(user_id, safe='')}", admin=True)
+
+    def delete_sample(self, user_id, template_id):
+        from urllib.parse import quote
+
+        return self._call("DELETE", f"/users/{quote(user_id, safe='')}/templates/{quote(template_id, safe='')}",
                           admin=True)
+
+    def set_photo_consent(self, user_id, consent):
+        """False withdraws the consent and deletes the person's sample photos on the Pi."""
+        from urllib.parse import quote
+
+        return self._call("PATCH", f"/users/{quote(user_id, safe='')}", {"photo_consent": bool(consent)}, admin=True)
 
     def rename_user(self, user_id, display_name):
         """Set the name the Pi shows for a registered face: (http status, body), 200 or 404."""
