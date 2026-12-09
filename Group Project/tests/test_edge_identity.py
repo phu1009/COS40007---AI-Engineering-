@@ -260,3 +260,76 @@ def test_lockout_is_per_user():
     assert book.locked_for("bob") == 0 and book.locked_for(None) == 0  # others can still log in
     now[0] = 301
     assert book.locked_for("alice") == 0
+
+
+# --- sample photos (kept only with the separate photo consent) ----------------------------------
+FAKE_JPEG = b"\xff\xd8\xff\xe0fake-face-photo\xff\xd9"
+
+
+@pytest.fixture
+def psvc(tmp_path):
+    store = UserStore(tmp_path / "userdata" / "users.db", tmp_path / "keys" / "template_key.bin")
+    return I.IdentityService(CFG, store, FakeEmbedder(), aligner=lambda sample: sample.roi[:112, :112],
+                             photo_encoder=lambda crop: FAKE_JPEG)
+
+
+def enroll_photo(svc, user_id, vec, keep, mode="new", seed=0):
+    svc.embedder.queue = [near(vec, seed + i) for i in range(5)]
+    req = I.IdentityRequest(I.ENROLL, user_id=user_id, display_name=user_id.title(), mode=mode, keep_photo=keep)
+    return svc.finish(req, live_result(), samples(6))
+
+
+def test_photo_is_kept_only_with_consent_and_encrypted(psvc, tmp_path):
+    a, b = unit(1), unit(2)
+    ta = enroll_photo(psvc, "alice", a, keep=True)["identity"]["template_id"]
+    enroll_photo(psvc, "bob", b, keep=False)
+    store = psvc.store
+    assert store.photos("alice") == {ta: FAKE_JPEG} and store.photos("bob") == {}
+    assert store.get_user("alice")["photo_consent"] == 1 and store.get_user("bob")["photo_consent"] == 0
+    assert b"fake-face-photo" not in (tmp_path / "userdata" / "users.db").read_bytes()  # only ciphertext on disk
+    # an added sample follows the consent given at registration
+    t2 = enroll_photo(psvc, "alice", a, keep=False, mode="add", seed=20)["identity"]["template_id"]
+    enroll_photo(psvc, "bob", b, keep=True, mode="add", seed=30)
+    assert set(store.photos("alice")) == {ta, t2} and store.photos("bob") == {}
+
+
+def test_deleting_samples_users_or_consent_deletes_photos(psvc):
+    a = unit(1)
+    t1 = enroll_photo(psvc, "alice", a, keep=True)["identity"]["template_id"]
+    t2 = enroll_photo(psvc, "alice", a, keep=True, mode="add", seed=20)["identity"]["template_id"]
+    store = psvc.store
+    assert store.delete_template("alice", t2) and set(store.photos("alice")) == {t1}
+    with pytest.raises(ValueError):
+        store.delete_template("alice", t1)  # the last sample: delete the user instead
+    assert not store.delete_template("alice", "nope")
+    assert store.set_photo_consent("alice", False) and store.photos("alice") == {}
+    assert store.get_user("alice")["templates"] == 1  # the template itself stays
+    store.set_photo_consent("alice", True)
+    enroll_photo(psvc, "alice", a, keep=False, mode="add", seed=40)
+    assert len(store.photos("alice")) == 1
+    store.delete_user("alice")
+    with store._db() as db:
+        assert db.execute("SELECT COUNT(*) FROM photos").fetchone()[0] == 0
+
+
+def test_keep_photos_off_in_the_config_never_stores_one(tmp_path):
+    cfg = {**CFG, "enrollment": {**CFG["enrollment"], "keep_photos": False}}
+    store = UserStore(tmp_path / "u.db", tmp_path / "k.bin")
+    svc = I.IdentityService(cfg, store, FakeEmbedder(), aligner=lambda s: s.roi[:112, :112],
+                            photo_encoder=lambda crop: FAKE_JPEG)
+    enroll_photo(svc, "alice", unit(1), keep=True)
+    assert store.photos("alice") == {} and store.get_user("alice")["photo_consent"] == 1
+
+
+def test_old_store_gets_the_photo_consent_column(tmp_path):
+    import sqlite3
+
+    db = sqlite3.connect(tmp_path / "old.db")
+    db.executescript("CREATE TABLE users(user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, created_at TEXT NOT NULL,"
+                     " updated_at TEXT NOT NULL, consent_version TEXT NOT NULL, consent_at TEXT NOT NULL,"
+                     " last_login_at TEXT, login_count INTEGER NOT NULL DEFAULT 0);"
+                     "INSERT INTO users VALUES ('old1','Old','t','t','c1','t',NULL,0);")
+    db.commit()
+    db.close()
+    store = UserStore(tmp_path / "old.db", tmp_path / "k.bin")
+    assert store.get_user("old1")["photo_consent"] == 0

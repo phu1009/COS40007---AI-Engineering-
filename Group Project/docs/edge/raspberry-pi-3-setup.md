@@ -129,6 +129,10 @@ the last viewer left (`runtime.camera_idle_off_s`). Frames go only to browsers o
 (plain HTTP, no password: use the team's own hotspot, not a shared Wi-Fi), they are never stored, and no
 image is sent to a cloud service.
 
+**People and accounts** are managed on the backend's admin page (`docs/backend/web-login.md`,
+*Administration*). This page shows the camera, the device and a test *Log in*; start it with
+`--local-admin` to get the *Register* and *People* tabs back on a Pi used without the backend.
+
 **Privacy mode (`--privacy`).** The Group Task 1 design (DD1, DD7): the camera switches on only when an
 attempt starts and off again when it ends, and no image leaves the Pi – the page shows status, hints and
 the result, not the camera. Use it where people must not be filmed or the network is shared.

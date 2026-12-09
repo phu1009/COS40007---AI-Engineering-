@@ -46,6 +46,7 @@ class IdentityRequest:
     display_name: str | None = None
     mode: str = "new"                 # enroll: new user | add a template to an existing user
     consent_version: str | None = None
+    keep_photo: bool = False          # enroll "new": the person also agreed to keep a sample photo
 
     @property
     def needs_faces(self):
@@ -53,10 +54,14 @@ class IdentityRequest:
 
 
 class IdentityService:
-    def __init__(self, cfg, store, embedder, refine_detector=None, clock=time.perf_counter, aligner=None):
+    def __init__(self, cfg, store, embedder, refine_detector=None, clock=time.perf_counter, aligner=None,
+                 photo_encoder=None):
         r, e = cfg["recognition"], cfg["enrollment"]
         self.store, self.embedder, self.clock = store, embedder, clock
         self.align = aligner or (lambda sample: aligned_crop(sample, refine_detector))
+        self.encode_photo = photo_encoder or _jpeg
+        self._last_crop = None
+        self.keep_photos = bool(e.get("keep_photos", True))  # off: never store photos, whatever people agree
         self.model = r["model"]["name"]
         self.threshold = float(r["match_threshold"])
         self.margin = float(r.get("identify_margin", 0.0))
@@ -108,8 +113,10 @@ class IdentityService:
         if len(chosen) < min_samples:
             return None, NOT_ENOUGH_SAMPLES
         t = self.clock()
-        emb = self.embedder.embed([self.align(s) for s in chosen])
+        crops = [self.align(s) for s in chosen]
+        emb = self.embedder.embed(crops)
         ident["embed_ms"] = round((self.clock() - t) * 1000, 1)
+        self._last_crop = crops[0]  # sharpest live frame, aligned 112x112: the sample photo, if kept
         probe = make_probe(emb)
         ident["consistency"] = round(probe.consistency, 3)
         if probe.consistency < self.min_consistency:
@@ -173,15 +180,32 @@ class IdentityService:
                 return self._set(res, IDENTITY_MISMATCH, IDENTITY_MISMATCH)
         quality = {"samples": ident["samples"], "consistency": ident["consistency"], "score_live": res["score_live"],
                    "attempt_id": res["attempt_id"]}
+        photo = None
+        if self.keep_photos and (req.keep_photo or req.mode == "add"):  # "add": the store checks the consent
+            try:
+                photo = self.encode_photo(self._last_crop)
+            except Exception:  # a photo is optional; the registration does not depend on it
+                photo = None
         try:
             ident["template_id"] = self.store.add_template(
                 req.user_id, probe.vector, self.model, quality, display_name=req.display_name,
-                consent_version=req.consent_version or self.consent_version, create=req.mode == "new")
+                consent_version=req.consent_version or self.consent_version, create=req.mode == "new",
+                photo=photo, photo_consent=req.keep_photo)
         except (sqlite3.IntegrityError, KeyError) as e:  # registered / deleted by someone else meanwhile
             res.update(decision=D.TECH_FAILURE, reason=f"user store: {e}", error_code="STORE_CONFLICT",
                        predicted_class=None, hint="")
             return res
         return self._set(res, ENROLLED, None)
+
+
+def _jpeg(crop):
+    """The aligned 112x112 face crop as JPEG bytes (quality 85, about 4 KB)."""
+    import cv2
+
+    ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    if not ok:
+        raise ValueError("JPEG encoding failed")
+    return buf.tobytes()
 
 
 def create_service(cfg):

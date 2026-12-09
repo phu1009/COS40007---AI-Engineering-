@@ -32,8 +32,10 @@ HTTP API (port 8000):
     POST /register *          {"user_id", "display_name", "consent": true, "mode": "new" | "add"}
                               -> 202 {"attempt_id"}; the result decision is ENROLLED or why not
     GET  /users *             registered users (no templates)
-    PATCH  /users/<user_id> * {"display_name"}: rename a user in the people list
-    DELETE /users/<user_id> * delete a user, their templates and consent record
+    GET    /users/<user_id> * one user: samples, their photos (if kept) and recent events
+    PATCH  /users/<user_id> * {"display_name"} rename, {"photo_consent": false} withdraw + delete photos
+    DELETE /users/<user_id> * delete a user, their templates, photos and consent record
+    DELETE /users/<user_id>/templates/<template_id> * delete one sample (not the last one)
     GET  /result/<attempt_id> 200 signed result | 202 pending | 404 unknown
     GET  /device-key          device_id, key_id and public key to register with the backend
     GET  /stream.mjpg         live camera view (not in --privacy mode)
@@ -41,6 +43,7 @@ HTTP API (port 8000):
 """
 
 import argparse
+import base64
 import copy
 import datetime as dt
 import hmac
@@ -56,6 +59,7 @@ import uuid
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 import cv2
 import numpy as np
@@ -166,15 +170,39 @@ def make_handler(state):
                 if self._admin_ok():
                     if state.identity is None:
                         return self._json(503, {"message": "face recognition is off"})
-                    users = [{k: u[k] for k in ("user_id", "display_name", "templates", "created_at", "last_login_at",
-                                                "consent_version")} for u in state.identity.store.list_users()]
+                    users = [{k: u.get(k) for k in ("user_id", "display_name", "templates", "created_at",
+                                                    "last_login_at", "login_count", "consent_version", "photo_consent")}
+                             for u in state.identity.store.list_users()]
                     self._json(200, {"users": users})
+            elif self.path.startswith("/users/"):
+                if self._admin_ok():
+                    self._user_detail(unquote(self.path[len("/users/"):]))
             elif self.path.startswith("/stream.mjpg") and state.preview:
                 self._stream()
             elif self.path.startswith("/static/"):
                 self._static(self.path[len("/static/"):].split("?")[0])
             else:
                 self.send_error(404)
+
+        def _user_detail(self, uid):
+            """One user for the admin page: samples with their quality and, if kept, the photo (JPEG)."""
+            if state.identity is None:
+                return self._json(503, {"message": "face recognition is off"})
+            store = state.identity.store
+            user = store.get_user(uid)
+            if user is None:
+                return self._json(404, {"message": f"'{uid}' is not registered"})
+            photos = store.photos(uid)
+            samples = [{**t, "photo": ("data:image/jpeg;base64," + base64.b64encode(photos[t["template_id"]]).decode())
+                        if t["template_id"] in photos else None} for t in store.template_info(uid)]
+            events = [{k: e[k] for k in ("ts", "event", "detail")} for e in store.events(15, uid)]
+            body = json.dumps({"user": user, "samples": samples, "events": events}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")  # face photos: never cached anywhere
+            self.end_headers()
+            self.wfile.write(body)
 
         def _static(self, rel):
             """Files under src/edge/web/static only (no '..', no other types)."""
@@ -246,29 +274,36 @@ def make_handler(state):
             name = (body.get("display_name") or "").strip()[:64] or None
             self._start(I.IdentityRequest(I.ENROLL, user_id=body.get("user_id"), display_name=name,
                                           mode=body.get("mode") or "new",
-                                          consent_version=state.identity.consent_version if state.identity else None),
+                                          consent_version=state.identity.consent_version if state.identity else None,
+                                          keep_photo=body.get("keep_photo") is True),
                         session_id, nonce)
 
         def do_PATCH(self):
-            """Rename a registered person (admin token): {"display_name": "..."}."""
+            """Admin token: {"display_name": "..."} renames a person; {"photo_consent": false} withdraws the
+            photo consent and deletes their sample photos."""
             if not self.path.startswith("/users/"):
                 return self.send_error(404)
             if not self._admin_ok():
                 return
             if state.identity is None:
                 return self._json(503, {"message": "face recognition is off"})
-            from urllib.parse import unquote
-
             uid = unquote(self.path[len("/users/"):])
             try:
-                name = self._body().get("display_name")
+                body = self._body()
             except ValueError:
                 return self._json(400, {"message": "body must be a JSON object"})
-            if not isinstance(name, str) or not name.strip():
-                return self._json(400, {"message": "display_name is required"})
-            if state.identity.store.rename(uid, name, actor="api"):
-                return self._json(200, {"renamed": uid, "display_name": name.strip()[:64]})
-            self._json(404, {"message": f"'{uid}' is not registered"})
+            store, name, consent = state.identity.store, body.get("display_name"), body.get("photo_consent")
+            if name is None and not isinstance(consent, bool):
+                return self._json(400, {"message": "send display_name and/or photo_consent"})
+            if name is not None and (not isinstance(name, str) or not name.strip()):
+                return self._json(400, {"message": "display_name must be a non-empty string"})
+            if store.get_user(uid) is None:
+                return self._json(404, {"message": f"'{uid}' is not registered"})
+            if name is not None:
+                store.rename(uid, name, actor="api")
+            if isinstance(consent, bool):
+                store.set_photo_consent(uid, consent, actor="api")
+            self._json(200, {"updated": uid})
 
         def do_DELETE(self):
             if not self.path.startswith("/users/"):
@@ -277,9 +312,14 @@ def make_handler(state):
                 return
             if state.identity is None:
                 return self._json(503, {"message": "face recognition is off"})
-            from urllib.parse import unquote
-
-            uid = unquote(self.path[len("/users/"):])
+            rest = self.path[len("/users/"):].split("/")
+            if len(rest) == 3 and rest[1] == "templates":  # DELETE /users/<id>/templates/<template_id>
+                try:
+                    ok = state.identity.store.delete_template(unquote(rest[0]), unquote(rest[2]), actor="api")
+                except ValueError as e:
+                    return self._json(409, {"message": str(e)})
+                return self._json(200, {"deleted": rest[2]}) if ok else self._json(404, {"message": "no such sample"})
+            uid = unquote(rest[0])
             if state.identity.store.delete_user(uid, actor="api"):
                 return self._json(200, {"deleted": uid})
             self._json(404, {"message": f"'{uid}' is not registered"})
@@ -415,6 +455,8 @@ def main(argv=None):
     ap.add_argument("--no-web", action="store_true", help="do not start the web page / API")
     ap.add_argument("--show", action="store_true", help="also show frames in a desktop window on the Pi")
     ap.add_argument("--gpio", action="store_true", help="use LEDs on GPIO17/27 and a button on GPIO22")
+    ap.add_argument("--local-admin", action="store_true",
+                    help="show the Register and People tabs on this page (normally managed on the backend's /admin)")
     ap.add_argument("--auto-attempt", type=float, default=0,
                     help="start an attempt every N seconds (unattended demos/tests)")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after N processed frames (0 = until Ctrl+C)")
@@ -677,6 +719,7 @@ def main(argv=None):
                     "recognition": state.identity is not None, "recognition_error": recognition_error,
                     "recognition_model": state.identity.model if state.identity else None,
                     "users": state.identity.store.count_users() if state.identity else 0,
+                    "local_admin": args.local_admin,
                     "admin_token_required": state.admin_token is not None, "logo": LOGO_URL,
                     "last_result": {k: v for k, v in last.items() if not k.startswith("_")} if last else None,
                 }

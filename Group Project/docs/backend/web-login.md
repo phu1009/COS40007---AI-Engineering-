@@ -35,6 +35,42 @@ to the Pi (`PATCH /users/<face id>`), e.g. for accounts created before names wer
 on the Pi's own Register tab has no web account until an administrator links it:
 `python -m src.backend.admin add-user NAME --face-id ID`. Settings are in `configs/backend_config.yaml`.
 
+## Administration (`/admin`)
+
+One page for everything an administrator manages; the Pi's own page (port 8000) only shows the camera
+and the device (its Register and People tabs come back with `--local-admin`, for a Pi without backend).
+
+- **Who:** accounts with the role `admin`. The first one is set on the backend:
+  `python -m src.backend.admin set-role phu admin`; after that, admins change roles on the page. An admin
+  signs in like everyone else (password + face) and then opens *Admin console*. The Pi's admin token stays
+  on the backend; the browser never sees it.
+- **Overview:** accounts, administrators, faces on the device, faces without an account, locked accounts,
+  people who agreed to photos, and the device (online, model, config, challenge).
+- **Accounts:** search; per account its face samples (photos if kept, otherwise "template only"), last
+  sign-in, status and activity. Unlock, make administrator / user, set a temporary password, delete one
+  sample, delete the photos (templates stay), delete the account with its face data. Not on yourself.
+- **Faces without an account** (registered on the Pi directly): see their samples, create an account for
+  the face (user name + temporary password), or delete the face from the device.
+- **Audit log:** every sign-in step and every administrator action (`admin_*`, with who did it). Opening a
+  person's face samples is logged too (`admin_viewed_face`), because photos are personal data.
+
+## Sample photos (optional, separate consent)
+
+Templates (128 numbers) are enough to sign in; photos are only for people to recognise which face belongs
+to which account. A photo is kept only when the person ticks the optional box at *Create account*:
+
+- what: the 112×112 aligned face crop of each sample (the image the template was made from), JPEG;
+- where: on the Pi, AES-256-GCM encrypted with the template key, deleted with the sample or the account;
+- who sees it: the person on their account page (*Your face data*) and administrators on `/admin`,
+  served with `Cache-Control: no-store`;
+- withdrawing: *Delete my photos* (or an administrator) deletes the photos at once and keeps the
+  templates, so signing in still works. `enrollment.keep_photos: false` in the Pi config turns photos off
+  for everyone.
+
+This extends Group Task 1 DD7 ("no raw images"): logs and the backend still hold no images; the only
+stored images are these consented, encrypted crops on the device. A stored face photo is exactly what a
+printed-photo attack needs, which is one more reason to keep it optional, encrypted and admin-only.
+
 ## Create account
 
 1. **Account** – user name (3–32 lowercase letters, digits, `.`, `_`, `-`), optional display name,
@@ -59,8 +95,10 @@ phones).
 - **Add a face sample** – another registration in "add" mode (other light, glasses); the Pi accepts it
   only if it matches the person's existing face (`IDENTITY_MISMATCH` otherwise), up to 5 samples.
 - **Change password** – needs the current password.
-- **Delete account** – needs the password; the name, face template and consent record are deleted on the
-  Pi first (`DELETE /users/<face id>`), then the account. If the Pi cannot be reached nothing is deleted,
+- **Your face data** – the number of samples and, if kept, their photos; *Delete my photos* withdraws the
+  photo consent.
+- **Delete account** – needs the password; the name, face templates, photos and consent record are deleted
+  on the Pi first (`DELETE /users/<face id>`), then the account. If the Pi cannot be reached nothing is deleted,
   so no face data is left behind without an account.
 
 ## What happens
@@ -99,10 +137,12 @@ The signed-in page shows the method (password + face / one-time code), the liven
 with their thresholds, "Result signature: Verified" with the device key id, and the recent activity.
 The audit log (`python -m src.backend.admin audit`) records the rejected and failed attempts, for example
 three `SPOOF_SUSPECTED` results for a phone photo followed by `login_failed` with no code offered.
-`tests/test_backend.py` (30 tests) covers edited results (score, match, nonce, device), a replayed
+`tests/test_backend.py` (37 tests) covers edited results (score, match, nonce, device), a replayed
 result, an expired nonce, clock skew, wrong passwords and lockout, the fallback rules, session expiry,
 registration (bad input, spoof, duplicate face, device offline, result for another face id), adding a
-face sample, changing the password and deleting the account with its face data.
+face sample, changing the password, deleting the account with its face data, the photo consent, and the
+admin console (only admins, no self-demotion / self-deletion, unlock, roles, password reset, sample and
+photo deletion, linking a face, device offline, audit of photo views).
 
 ## Limits of the prototype
 

@@ -139,8 +139,10 @@ class LoginService:
         login.face_tries += 1
         try:
             if login.purpose == ENROLL:
-                name = ((login.pending or {}).get("display_name") or login.username) if login.mode == "new" else None
-                status, body = self.pi.start_register(login.id, login.nonce, login.face_user_id, name, login.mode)
+                pend = login.pending or {}
+                name = (pend.get("display_name") or login.username) if login.mode == "new" else None
+                status, body = self.pi.start_register(login.id, login.nonce, login.face_user_id, name, login.mode,
+                                                      keep_photo=pend.get("keep_photo", False))
             else:
                 status, body = self.pi.start_attempt(login.id, login.nonce, login.face_user_id)
         except PiUnavailable as e:
@@ -283,7 +285,7 @@ class LoginService:
         return self._after_failure(login, "The face registration had a technical problem.", tech=True)
 
     # --- registration and account management ------------------------------------------------
-    def register_step(self, username, password, display_name=None, consent=False, ip="?"):
+    def register_step(self, username, password, display_name=None, consent=False, ip="?", keep_photo=False):
         """Create account: checks, then the face registration on the Pi; the account exists once it succeeds."""
         username = (username or "").strip().lower()
         display_name = (display_name or "").strip()[:64] or None
@@ -306,9 +308,10 @@ class LoginService:
                 return 409, {"message": "This user name is taken."}
             login = Login(secrets.token_urlsafe(16), username, f"u-{secrets.token_hex(5)}", ip, self.clock(),
                           purpose=ENROLL, pending={"password_hash": S.hash_password(password),
-                                                   "display_name": display_name, "consent": "v1"})
+                                                   "display_name": display_name, "consent": "v1",
+                                                   "keep_photo": keep_photo is True})
             self.logins[login.id] = login
-        self.store.audit("register_started", username, ip=ip, consent=True)
+        self.store.audit("register_started", username, ip=ip, consent=True, photo_consent=keep_photo is True)
         with login.lock:
             self._start_face(login)
         return 200, self.public(login)
@@ -326,6 +329,38 @@ class LoginService:
         with login.lock:
             self._start_face(login)
         return 200, self.public(login)
+
+    def my_face(self, token):
+        """The signed-in person's own face data on the Pi: samples and, if kept, their photos."""
+        s = self.session(token)
+        if s is None:
+            return 401, {"message": "Sign in first."}
+        if not s.get("face_user_id"):
+            return 200, {"face": None}
+        try:
+            status, body = self.pi.user_detail(s["face_user_id"])
+        except PiUnavailable:
+            return 503, {"message": "The device is not reachable."}
+        if status != 200:
+            return status, {"message": body.get("message") or f"device answered {status}"}
+        u = body["user"]
+        return 200, {"face": {"samples": body["samples"], "photo_consent": bool(u.get("photo_consent")),
+                              "registered": u.get("created_at"), "last_login": u.get("last_login_at")}}
+
+    def delete_my_photos(self, token):
+        s = self.session(token)
+        if s is None:
+            return 401, {"message": "Sign in first."}
+        if not s.get("face_user_id"):
+            return 409, {"message": "This account has no registered face."}
+        try:
+            status, body = self.pi.set_photo_consent(s["face_user_id"], False)
+        except PiUnavailable:
+            return 503, {"message": "The device is not reachable. Nothing was deleted."}
+        if status != 200:
+            return status, {"message": body.get("message") or f"device answered {status}"}
+        self.store.audit("photos_deleted", s["username"], by="self")
+        return 200, {"message": "Your face photos were deleted. Your face templates stay, so you can still sign in."}
 
     def change_password(self, token, current, new):
         s = self.session(token)
@@ -444,8 +479,11 @@ class LoginService:
         s = self.sessions.get(token or "")
         if s and s["expires"] > self.clock():
             acc = self.store.account(s["username"]) or {}
+            if not acc:  # deleted meanwhile (e.g. by an administrator)
+                self.sessions.pop(token, None)
+                return None
             return {**s, "display_name": acc.get("display_name") or s["username"],
-                    "face_user_id": acc.get("face_user_id")}
+                    "face_user_id": acc.get("face_user_id"), "role": acc.get("role") or "user"}
         self.sessions.pop(token or "", None)
         return None
 

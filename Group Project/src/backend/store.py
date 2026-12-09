@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     display_name TEXT,
     failed_passwords INTEGER NOT NULL DEFAULT 0,
     locked_until REAL NOT NULL DEFAULT 0,
-    created_at REAL NOT NULL
+    created_at REAL NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user'  -- user | admin (admin opens /admin, after password + face like everyone)
 );
 CREATE TABLE IF NOT EXISTS devices (
     device_id TEXT PRIMARY KEY,
@@ -48,6 +49,9 @@ class BackendStore:
         self.lock = threading.Lock()
         with self.lock:
             self.db.executescript(SCHEMA)
+            cols = {r[1] for r in self.db.execute("PRAGMA table_info(accounts)")}
+            if "role" not in cols:  # databases made before the admin page
+                self.db.execute("ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
             self.db.execute("PRAGMA secure_delete = ON")
             self.db.commit()
 
@@ -75,11 +79,11 @@ class BackendStore:
         return self._one("SELECT * FROM accounts WHERE username = ?", (username,))
 
     def accounts(self):
-        return self._all("SELECT username, face_user_id, display_name, failed_passwords, locked_until, created_at "
+        return self._all("SELECT username, face_user_id, display_name, failed_passwords, locked_until, created_at, role "
                          "FROM accounts ORDER BY username")
 
     def update_account(self, username, **fields):
-        allowed = {"password_hash", "face_user_id", "display_name", "failed_passwords", "locked_until"}
+        allowed = {"password_hash", "face_user_id", "display_name", "failed_passwords", "locked_until", "role"}
         if not fields or set(fields) - allowed:
             raise ValueError(f"can only update {sorted(allowed)}")
         sets = ", ".join(f"{k} = ?" for k in fields)
@@ -111,6 +115,11 @@ class BackendStore:
     def audit(self, event, username=None, **detail):
         self._exec("INSERT INTO audit (ts, username, event, detail) VALUES (?, ?, ?, ?)",
                    (time.time(), username, event, json.dumps(detail, default=str) if detail else None))
+
+    def last_sign_ins(self):
+        """{username: time of the last sign-in}."""
+        rows = self._all("SELECT username, MAX(ts) AS ts FROM audit WHERE event = 'signed_in' GROUP BY username")
+        return {r["username"]: r["ts"] for r in rows}
 
     def audit_log(self, username=None, limit=50):
         if username:

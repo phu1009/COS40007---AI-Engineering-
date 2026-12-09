@@ -44,7 +44,13 @@ CREATE TABLE IF NOT EXISTS templates(
 CREATE INDEX IF NOT EXISTS templates_user ON templates(user_id);
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, event TEXT NOT NULL, user_id TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS photos(
+  template_id TEXT PRIMARY KEY REFERENCES templates(template_id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL, nonce BLOB NOT NULL, ciphertext BLOB NOT NULL);
 """
+# Sample photos (only with the person's separate photo consent): the 112x112 aligned face crop that the
+# template was made from, JPEG, AES-256-GCM with the same device key; deleted with the template / user.
 SCHEMA_VERSION = "1"
 
 
@@ -87,6 +93,13 @@ class TemplateCipher:
         data = self.aead.decrypt(nonce, ciphertext, self.aad(user_id, template_id, model))
         return np.frombuffer(data, "<f4").copy()
 
+    def seal_photo(self, jpeg, user_id, template_id):
+        nonce = os.urandom(12)
+        return nonce, self.aead.encrypt(nonce, bytes(jpeg), f"asl-photo-v1|{user_id}|{template_id}".encode())
+
+    def open_photo(self, nonce, ciphertext, user_id, template_id):
+        return self.aead.decrypt(nonce, ciphertext, f"asl-photo-v1|{user_id}|{template_id}".encode())
+
 
 class UserStore:
     """Thread-safe: every call opens its own short SQLite connection; writes are serialised."""
@@ -103,6 +116,9 @@ class UserStore:
         self._count = None  # cached number of users (the status page asks for it on every frame)
         with self._db() as db:
             db.executescript(SCHEMA)
+            cols = {r[1] for r in db.execute("PRAGMA table_info(users)")}
+            if "photo_consent" not in cols:  # stores made before sample photos existed
+                db.execute("ALTER TABLE users ADD COLUMN photo_consent INTEGER NOT NULL DEFAULT 0")
             db.execute("INSERT OR IGNORE INTO meta VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
             db.execute("INSERT OR IGNORE INTO meta VALUES ('key_id', ?)", (self.cipher.key_id,))
             stored = db.execute("SELECT value FROM meta WHERE key='key_id'").fetchone()[0]
@@ -144,8 +160,10 @@ class UserStore:
         return self._count
 
     def add_template(self, user_id, vector, model, quality, display_name=None, consent_version=None,
-                     create=False):
-        """Store one template. create=True registers a new user (consent_version required)."""
+                     create=False, photo=None, photo_consent=False):
+        """Store one template. create=True registers a new user (consent_version required).
+        photo (JPEG bytes) is kept only if the user agreed to it: photo_consent when created, or the
+        consent recorded at registration when a sample is added."""
         if not valid_user_id(user_id):
             raise ValueError("invalid user_id")
         template_id = uuid.uuid4().hex[:16]
@@ -156,14 +174,20 @@ class UserStore:
                 if not consent_version:
                     raise ValueError("consent is required to register a user")
                 db.execute("INSERT INTO users(user_id, display_name, created_at, updated_at, consent_version, "
-                           "consent_at) VALUES (?,?,?,?,?,?)",
-                           (user_id, (display_name or user_id)[:64], t, t, consent_version, t))
-            elif db.execute("SELECT 1 FROM users WHERE user_id=?", (user_id,)).fetchone() is None:
-                raise KeyError(user_id)
+                           "consent_at, photo_consent) VALUES (?,?,?,?,?,?,?)",
+                           (user_id, (display_name or user_id)[:64], t, t, consent_version, t, int(bool(photo_consent))))
+                keep = bool(photo_consent)
             else:
+                row = db.execute("SELECT photo_consent FROM users WHERE user_id=?", (user_id,)).fetchone()
+                if row is None:
+                    raise KeyError(user_id)
+                keep = bool(row[0])
                 db.execute("UPDATE users SET updated_at=? WHERE user_id=?", (t, user_id))
             db.execute("INSERT INTO templates VALUES (?,?,?,?,?,?,?,?)",
                        (template_id, user_id, t, model, len(vector), json.dumps(quality), nonce, ct))
+            if photo is not None and keep:
+                pn, pc = self.cipher.seal_photo(photo, user_id, template_id)
+                db.execute("INSERT INTO photos VALUES (?,?,?,?,?)", (template_id, user_id, t, pn, pc))
             self._event(db, "register" if create else "add_template", user_id,
                         {"template_id": template_id, "model": model})
         self._count = None
@@ -180,6 +204,37 @@ class UserStore:
             if n:
                 self._event(db, "rename", user_id, {"actor": actor})
         return bool(n)
+
+    def delete_template(self, user_id, template_id, actor="api"):
+        """Delete one sample (and its photo). The last sample cannot go: delete the user instead.
+        Returns True, False (no such sample) or raises ValueError for the last one."""
+        with self.lock, self._db() as db:
+            n = db.execute("SELECT COUNT(*) FROM templates WHERE user_id=?", (user_id,)).fetchone()[0]
+            if not db.execute("SELECT 1 FROM templates WHERE user_id=? AND template_id=?",
+                              (user_id, template_id)).fetchone():
+                return False
+            if n <= 1:
+                raise ValueError("this is the user's only sample: delete the user instead")
+            db.execute("DELETE FROM templates WHERE template_id=?", (template_id,))
+            self._event(db, "delete_template", user_id, {"template_id": template_id, "actor": actor})
+        return True
+
+    def set_photo_consent(self, user_id, consent, actor="api"):
+        """Withdrawing the photo consent deletes the user's photos at once."""
+        with self.lock, self._db() as db:
+            n = db.execute("UPDATE users SET photo_consent=? WHERE user_id=?", (int(bool(consent)), user_id)).rowcount
+            if n and not consent:
+                db.execute("DELETE FROM photos WHERE user_id=?", (user_id,))
+            if n:
+                self._event(db, "photo_consent", user_id, {"consent": bool(consent), "actor": actor})
+        return bool(n)
+
+    def photos(self, user_id):
+        """{template_id: JPEG bytes}, decrypted in RAM for the admin view."""
+        with self._db() as db:
+            rows = db.execute("SELECT template_id, nonce, ciphertext FROM photos WHERE user_id=?", (user_id,)).fetchall()
+        return {r["template_id"]: self.cipher.open_photo(r["nonce"], r["ciphertext"], user_id, r["template_id"])
+                for r in rows}
 
     def delete_user(self, user_id, actor="api"):
         with self.lock, self._db() as db:

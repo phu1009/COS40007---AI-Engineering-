@@ -122,7 +122,14 @@ input:focus{outline:2px solid var(--black);outline-offset:0;border-color:var(--b
 .tiles dt{font-size:13px;color:var(--charcoal)}
 .tiles dd{margin:6px 0 0;font:500 28px/1.1 var(--head);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .tiles dd small{display:block;margin-top:6px;font:400 13px/1.35 var(--text);color:var(--charcoal)}
-.home-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:24px;align-items:stretch}
+.home-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:24px;align-items:stretch}
+@media (max-width:1400px){.home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+a.btn{text-align:center;text-decoration:none;box-sizing:border-box}
+.thumbs{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+.thumbs figure{margin:0;width:84px}
+.thumbs img,.thumbs .nophoto{display:block;width:84px;height:84px;object-fit:cover;background:var(--light);border:1px solid var(--light)}
+.thumbs .nophoto{display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--charcoal);text-align:center}
+.thumbs figcaption{font-size:12px;color:var(--charcoal);margin-top:4px}
 .card{display:flex;flex-direction:column;border:1px solid var(--light);padding:20px 22px 22px;margin:0}
 .card h3{margin:0 0 14px;font:500 20px/1.2 var(--head)}
 .card .btn{margin-top:auto}
@@ -214,7 +221,12 @@ footer{margin-top:auto}
             <input type="password" id="rPw2" autocomplete="new-password" minlength="8" required></div>
           <label class="check"><input type="checkbox" id="rConsent" required>
             <span>I agree that the Raspberry Pi keeps my name and an encrypted template of my face, made from a
-            live camera check, to sign me in. No photo is stored, and I can delete both with my account at any time.</span></label>
+            live camera check, to sign me in. I can delete both with my account at any time. Without the box below,
+            no photo is stored.</span></label>
+          <label class="check"><input type="checkbox" id="rPhoto">
+            <span><b>Optional:</b> also keep one small photo of my face per sample (112&times;112, encrypted on the
+            Raspberry Pi), so I and the administrators can see which face belongs to this account. I can delete the
+            photos at any time and still sign in.</span></label>
           <button class="btn" id="bCreate">Continue to face registration</button>
           <p class="note">Next, look straight at the camera for a few seconds. Your account is created when your face is registered.</p>
         </form>
@@ -247,6 +259,7 @@ footer{margin-top:auto}
           <p id="helloText"></p>
         </div>
         <div class="home-actions">
+          <a class="btn alt" id="bAdmin" href="/admin" hidden>Admin console</a>
           <button class="btn alt" id="bAddFace" type="button">Add a face sample</button>
           <button class="btn alt" id="bLogout" type="button">Sign out</button>
         </div>
@@ -259,6 +272,12 @@ footer{margin-top:auto}
         <div class="card">
           <h3>Recent activity</h3>
           <ul class="activity" id="activity"></ul>
+        </div>
+        <div class="card" id="cFace">
+          <h3>Your face data</h3>
+          <p class="note" id="faceInfo">Loading…</p>
+          <div class="thumbs" id="myPhotos"></div>
+          <button class="btn alt" id="bMyPhotos" type="button" hidden>Delete my photos</button>
         </div>
         <form class="card" id="fPass">
           <h3>Change password</h3>
@@ -383,13 +402,19 @@ const EVENTS = {password_ok: 'Password accepted', password_failed: 'Wrong passwo
   result_rejected: 'Result rejected (signature / nonce)', device_unavailable: 'Pi not reachable', face_timeout: 'Face check timed out',
   register_started: 'Registration started', account_created: 'Account created', face_added: 'Face sample added',
   password_changed: 'Password changed', password_change_failed: 'Password change refused', delete_refused: 'Delete refused',
-  device_refused: 'Device refused', register_failed: 'Registration failed', face_add_failed: 'Face sample not added'};
+  device_refused: 'Device refused', register_failed: 'Registration failed', face_add_failed: 'Face sample not added',
+  photos_deleted: 'Face photos deleted', admin_unlocked: 'Unlocked by an administrator', admin_role: 'Role changed by an administrator',
+  admin_password_reset: 'Password reset by an administrator', admin_deleted_sample: 'Face sample deleted by an administrator',
+  admin_deleted_photos: 'Photos deleted by an administrator', admin_linked_face: 'Account created by an administrator',
+  role_changed: 'Role changed'};
 async function home(flash) {
   const r = await api('/api/me');
   if (r.status !== 200 || !r.data.signed_in) return restart();
   const m = r.data, x = m.result || {};
   show('pHome'); camera(false); acctMsg(flash, true);
   $('bAddFace').hidden = !m.face_user_id;
+  $('bAdmin').hidden = m.role !== 'admin';
+  loadMyFace(!!m.face_user_id);
   const until = new Date(m.expires * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
   $('hello').textContent = `Welcome, ${m.display_name}`;
   $('helloText').textContent = `Signed in as ${m.username} with password + ${m.method}, until ${until}.`;
@@ -433,10 +458,27 @@ $('fCreate').onsubmit = async e => {
   $('bCreate').disabled = true;
   try {
     const r = await api('/api/register', {username: $('rUser').value.trim().toLowerCase(), display_name: $('rName').value,
-                                          password: $('rPw').value, consent: $('rConsent').checked});
+                                          password: $('rPw').value, consent: $('rConsent').checked,
+                                          keep_photo: $('rPhoto').checked});
     if (r.status === 200) { $('regMsg').hidden = true; $('rPw').value = $('rPw2').value = ''; render(r.data); }
     else err(r.data.message || `Error ${r.status}`);
   } finally { $('bCreate').disabled = false; }
+};
+async function loadMyFace(has) {
+  $('myPhotos').innerHTML = ''; $('bMyPhotos').hidden = true;
+  if (!has) { $('faceInfo').textContent = 'No face is registered for this account.'; return; }
+  const r = await api('/api/me/face');
+  if (r.status !== 200 || !r.data.face) { $('faceInfo').textContent = r.data.message || 'The device did not answer.'; return; }
+  const f = r.data.face, photos = f.samples.filter(x => x.photo).length;
+  $('faceInfo').textContent = `${f.samples.length} face sample${f.samples.length === 1 ? '' : 's'} on the Raspberry Pi, stored as ` +
+    `encrypted templates (128 numbers each). ` + (f.photo_consent ? `${photos} photo${photos === 1 ? '' : 's'} kept with your consent.`
+                                                                   : 'No photos are kept.');
+  $('myPhotos').innerHTML = f.samples.map((x, i) => `<figure>${x.photo ? `<img src="${x.photo}" alt="Face sample ${i + 1}">`
+    : '<div class="nophoto">template only</div>'}<figcaption>${new Date(x.created_at).toLocaleDateString()}</figcaption></figure>`).join('');
+  $('bMyPhotos').hidden = !photos;
+}
+$('bMyPhotos').onclick = async () => {
+  const r = await api('/api/account/photos/delete', {}); acctMsg(r.data.message, r.status === 200); loadMyFace(true);
 };
 $('bAddFace').onclick = async () => { const r = await api('/api/account/face', {}); r.status === 200 ? render(r.data) : acctMsg(r.data.message); };
 $('fPass').onsubmit = async e => {

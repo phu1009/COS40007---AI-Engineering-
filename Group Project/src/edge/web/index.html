@@ -516,6 +516,9 @@ function renderChrome(s) {
   $('uidHelp').textContent = !s.recognition ? 'Face recognition is off, so this device checks liveness only.'
     : 'Leave empty to check liveness only.';
   $('nPeople').textContent = s.recognition ? s.users : '';
+  // accounts, faces and photos are managed on the backend's /admin page; --local-admin brings the tabs back
+  $('t-register').hidden = $('t-people').hidden = !s.local_admin;
+  if (!s.local_admin && tab !== 'login') showTab('login');
   if (!s.recognition && tab === 'register') say('regMsg', 'Face recognition is off: ' + (s.recognition_error || 'disabled in the config'), 'bad');
   $('tokRow').hidden = !(s.admin_token_required && tab !== 'login');
   if (s.logo && !$('logo').src) { $('logo').src = s.logo; $('logo').hidden = false; }  // static/brand/logo.svg|png, if added
