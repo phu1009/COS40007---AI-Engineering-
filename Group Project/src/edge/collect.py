@@ -196,6 +196,7 @@ def main(argv=None):
             "consent": True, "device_id": socket.gethostname(), "camera": args.camera,
             "model_version": pipe.model_version, "config_version": pipe.config_version,
             "code_version": code_version(), "overrides": pipe.settings["overrides"],
+            "pad_models": pipe.settings["pad_models"],
             "threshold": float(cfg["decision"]["threshold"]), "aggregation": cfg["decision"].get("aggregation"),
             "frames_per_attempt": int(cfg["decision"]["frames_per_attempt"]), "challenge_enabled": challenge_on}
     print(f"[collect] session {session}: {args.n} x {args.type}, subject {args.subject}, light {args.light}, "

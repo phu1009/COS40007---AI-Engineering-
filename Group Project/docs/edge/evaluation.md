@@ -146,7 +146,27 @@ Not covered: a live deepfake or a puppeteered 3-D model that follows the request
 into the camera stream (CEN/TS 18099). The camera is wired directly to the Pi, which limits injection to
 someone with physical access.
 
-## 6. Results
+## 6. Comparing PAD models (pre-trained V2 vs the team model)
+
+Record each attack type once per model, with the same people, phone and prints, by adding `--models`:
+
+```bash
+python -m src.edge.collect --camera usb --models v2   --subject s01 --type screen_photo --n 20 --consent
+python -m src.edge.collect --camera usb --models team --subject s01 --type screen_photo --n 20 --consent
+```
+
+`--models team` also switches to the team model's own validation threshold (0.934, `configs/pad_config.yaml`).
+Each record keeps the PAD model it used; report them one at a time:
+
+```bash
+python -m src.edge.evaluate logs/eval/*.jsonl --model v2   --md docs/edge/results/v2.md
+python -m src.edge.evaluate logs/eval/*.jsonl --model team --md docs/edge/results/team.md
+```
+ On CelebA-Spoof the
+team model wins clearly (`docs/training/team-model-results.md`); this set decides whether that holds for
+the Pi's camera.
+
+## 7. Results
 
 Put the generated reports in `docs/edge/results/` and quote in the project report: number of subjects
 and attempts, BPCER and APCER per attack type with their 95 % ranges at the chosen threshold, the

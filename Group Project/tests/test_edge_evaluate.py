@@ -93,3 +93,13 @@ def test_report_and_csv(tmp_path):
     E.write_csv(tmp_path / "s.csv", recs)
     rows = (tmp_path / "s.csv").read_text().splitlines()
     assert rows[0].startswith("challenge,threshold,bpcer") and len(rows) == 2 * 100
+
+
+def test_attempts_are_compared_per_pad_model():
+    recs = [{"uid": "a"}, {"uid": "b", "pad_models": ["team_minifasnet_v2_1.5_80x80.onnx"]},
+            {"uid": "c", "pad_models": ["minifasnet_v2_2.7_80x80.onnx"]}]
+    assert E.pad_model_of(recs[0]) == "minifasnet_v2_2.7_80x80.onnx"  # older records: V2
+    assert [r["uid"] for r in E.only_model(recs, "v2")] == ["a", "c"]
+    assert [r["uid"] for r in E.only_model(recs, "team")] == ["b"]
+    with pytest.raises(SystemExit):
+        E.only_model(recs, "nope")

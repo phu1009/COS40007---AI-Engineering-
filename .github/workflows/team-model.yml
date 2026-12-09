@@ -3,10 +3,11 @@
 # Code: "Group Project/src/training", settings: "Group Project/configs/team_model.yaml".
 #
 # Triggers
-#   workflow_dispatch  full run (about 1.5 h on a CPU runner); release=true attaches the ONNX to
-#                      release pad-model-v<version> so the Pi can fetch it (src/edge/fetch_models.py)
+#   workflow_dispatch  full run (about 1.5 h on a CPU runner), results committed back; release=true
+#                      attaches the ONNX to release pad-model-v<version> so the Pi can fetch it
+#                      (src/edge/fetch_models.py). release_run=<run id> publishes the model of an earlier
+#                      run instead (no training) - the sha256 in configs/pad_config.yaml stays valid.
 #   pull_request       smoke run on a small sample (checks the pipeline, publishes nothing)
-#   push (feat/team-model)  full run while the branch is being developed; results are committed back
 name: Team model (CelebA-Spoof)
 
 on:
@@ -20,21 +21,19 @@ on:
         description: 'Override train.epochs (0 = config)'
         type: number
         default: 0
+      release_run:
+        description: 'Only publish the model of this earlier run id (no training)'
+        type: string
+        default: 
   pull_request:
     branches: [ main ]
     paths:
       - 'Group Project/src/training/**'
       - 'Group Project/configs/team_model.yaml'
       - '.github/workflows/team-model.yml'
-  push:
-    branches: [ feat/team-model ]
-    paths:
-      - 'Group Project/src/training/**'
-      - 'Group Project/configs/team_model.yaml'
-      - '.github/workflows/team-model.yml'
-
 permissions:
-  contents: write                 # commit the results (push / dispatch) and create the release
+  contents: write                 # commit the results (dispatch) and create the release
+  actions: read                   # release_run: download an earlier run's artifact
 
 concurrency:
   group: team-model-${{ github.ref }}
@@ -46,7 +45,34 @@ env:
   QUICK: ${{ github.event_name == 'pull_request' && '1' || '0' }}
 
 jobs:
+  publish-earlier-run:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_run != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.release_run }}
+          github-token: ${{ github.token }}
+          pattern: team-model-*
+          merge-multiple: true
+          path: /tmp/art
+      - name: Release for the Pi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find /tmp/art -type f | sort
+          V=$(python3 -c "import yaml; print(yaml.safe_load(open('Group Project/configs/team_model.yaml'))['version'])")
+          F=$(find /tmp/art -name '*.onnx' | head -1)
+          sha256sum "$F"
+          M=$(find /tmp/art -name team_model_metrics.json | head -1)
+          cp "$M" /tmp/team_model_card.json
+          gh release view "pad-model-v$V" >/dev/null 2>&1 || gh release create "pad-model-v$V" --title "Team PAD model v$V" \
+            --notes "MiniFASNetV2 fine-tuned on CelebA-Spoof (run ${{ inputs.release_run }}). Results: Group Project/docs/training/team-model-results.md"
+          gh release upload "pad-model-v$V" "$F" /tmp/team_model_card.json --clobber
+
   team-model:
+    if: github.event_name != 'workflow_dispatch' || inputs.release_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 330
     defaults:

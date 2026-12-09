@@ -1,22 +1,33 @@
 # Versioned runtime configuration for the anti-spoofing (PAD) check.
 # Any change here is committed and released with a new config_version.
-config_version: 10
+config_version: 11
 model:
   name: minifasnet-baseline
   version: 0.1.0          # pad-model vMAJOR.MINOR.PATCH
   format: onnx-fp32       # INT8 after calibration on project data
   source: pre-trained MiniFASNet, Minivision Silent-Face-Anti-Spoofing (Apache-2.0)
   live_class_index: 1     # softmax output [spoof, live, spoof]
-  files:                  # p_live = mean over the enabled models; --models all / v1se / v2 changes this per run
+  files:                  # p_live = mean over the enabled models; --models v2 / v1se / team / all changes this per run
     - path: models/minifasnet_v2_2.7_80x80.onnx
+      name: v2                # --models v2
       crop_scale: 2.7
       sha256: 67db1c9886607f10c3c361d0ac0cfb298ccb588c18acea96249fb253141e1401
       enabled: true
     - path: models/minifasnet_v1se_4.0_80x80.onnx
+      name: v1se              # --models v1se
       crop_scale: 4.0
       sha256: 3ac219aa9d06d90e3c8de71cd3faafc26168b8762ca305c562aac40b9d41e342
       # Pi 3 (01/12/2026): V2 alone PAD 29 ms vs 58 ms for the ensemble, attempts 1.2 s vs 1.55 s,
       # same decisions on 3 live + 3 phone-photo attempts each -> ensemble off on the Pi 3.
+      enabled: false
+    - path: models/team_minifasnet_v2_1.5_80x80.onnx
+      name: team              # --models team
+      # team model: MiniFASNetV2 fine-tuned on CelebA-Spoof (docs/training/team-model-results.md, run 2).
+      # Off until compared with V2 on the team's Pi test set: try it with --models team
+      crop_scale: 1.5
+      threshold: 0.934        # its validation threshold (BPCER 5 %); used when it runs alone, unless --set decision.threshold
+      sha256: df2523c4b0eeb46b3c363ed1d75a9c0de5658a79a3d31e6c06cf217f13554615
+      release: pad-model-v0.2.0
       enabled: false
 decision:
   threshold: 0.50         # placeholder - final value chosen on validation data (BPCER <= 5%)

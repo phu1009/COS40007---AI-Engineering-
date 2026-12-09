@@ -62,7 +62,7 @@ live face (not a photo, screen or video) is in front of it and that it is the ac
 | R3 | Stored face photos reused for a printed-photo attack | optional, encrypted, admin-only, views logged | low | keep photos off by default in a deployment (`enrollment.keep_photos: false`) |
 | R4 | Live score on screen lets someone tune a spoof | hotspot only | low | `runtime.idle_score: false` on any open network |
 | R5 | Function creep (1:N identification, tracking) | 1:N only on request, liveness first | low | keep 1:1; document any new purpose and ask for new consent |
-| R6 | Unequal error rates (some people rejected more often) | measured: BPCER by CelebA attribute (`docs/training/team-model-results.md`), by subject and lighting on the team test set (`src.edge.evaluate`) | open until the team test set is recorded | report per-group BPCER; fallback for technical failures; administrator help |
+| R6 | Unequal error rates (some people rejected more often) | team model on CelebA-Spoof: real faces marked *pale skin* rejected 15.9 % vs 5.4 % for the rest, eyeglasses 7.5 %, hats 8.4 % (`docs/training/team-model-results.md`); per subject and lighting on the team test set (`src.edge.evaluate`) still to record | medium | add more varied faces to training, re-check per group; fallback for technical failures; administrator help |
 | R7 | Misuse of the admin console | role check, token stays server-side, audit | low | two administrators, review the audit log |
 | R8 | Passwords and session cookies over plain HTTP | local network only | high outside the lab | HTTPS for the backend and the Pi API |
 | R9 | Someone locks another person's face check | lock only after 3 rejected checks, per user, 5 min, admin unlock | low | – |
