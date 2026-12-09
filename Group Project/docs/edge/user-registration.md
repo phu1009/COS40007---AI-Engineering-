@@ -61,8 +61,11 @@ had cosine 0.85 to the one from full-resolution landmarks. Re-detecting on the f
 - **1:N (`identify`)** – the face is compared with every user. If each comparison has false match rate
   FMR, the chance of matching *someone* grows roughly as `1 − (1 − FMR)^N` (NIST's binomial model of FPIR),
   so 1:N is kept for small groups / kiosks and also requires a 0.05 margin over the second-best user.
-- **Lockout per user** – 3 failed attempts lock *that* user ID for 5 minutes (`decision.LockoutBook`);
-  liveness-only and 1:N logins share a device-wide limiter. Before v7 one limiter locked everyone.
+- **Lockout per user** – 3 rejected attempts in a row (`SPOOF_SUSPECTED`, `NO_MATCH`, failed challenge)
+  lock *that* user ID for 5 minutes (`decision.LockoutBook`); liveness-only and 1:N logins share a
+  device-wide limiter. Before v7 one limiter locked everyone. Since v10, `RETRY` / `TECH_FAILURE` do not
+  count (no decision was made), each login result says how many rejections are left, and an administrator
+  can lift a lock early (`DELETE /users/<id>/lock`).
 
 ## What is stored, where
 

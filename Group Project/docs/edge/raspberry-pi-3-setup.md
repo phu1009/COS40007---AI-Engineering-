@@ -122,9 +122,10 @@ python -m src.edge.app --camera usb             # USB webcam (usb:1 for /dev/vid
 On your laptop or phone (same Wi-Fi) open **http://asl-pi.local:8000**. Click **Start check**
 (or press Enter in the SSH window) and look at the camera for about 2 seconds.
 
-**Camera view (default).** The page shows the live camera like a mirror, with the face box and its
-liveness score, so people can place their face, follow the challenge requests and see what is being
-checked. The camera runs while a browser shows the view or a check runs, and switches off 30 s after
+**Camera view (default).** The page shows the live camera like a mirror, with the face box, so people
+can place their face, follow the challenge requests and see what is being checked. The liveness score is
+drawn on the box only while a check runs (`runtime.idle_score: false`): a score that is always on screen
+would let someone tune a photo or screen against it without a single counted attempt. The camera runs while a browser shows the view or a check runs, and switches off 30 s after
 the last viewer left (`runtime.camera_idle_off_s`). Frames go only to browsers on the same network
 (plain HTTP, no password: use the team's own hotspot, not a shared Wi-Fi), they are never stored, and no
 image is sent to a cloud service.
@@ -164,8 +165,11 @@ signature fields. `src/edge/signing.py` has `verify(result, public_key)` for the
 | Unplug the USB camera during an attempt | `TECH_FAILURE` / `CAMERA_ERROR` (never `PASS`) |
 | Start an attempt with the webcam unplugged | `TECH_FAILURE` / `CAMERA_UNAVAILABLE` |
 
-After 3 failed attempts in a row the check locks for 5 minutes (`retry_limit`, `lockout_minutes` in
-`configs/pad_config.yaml`). Every attempt is appended to `logs/attempts.jsonl` – decision, score, frame
+After 3 rejected attempts in a row (`SPOOF_SUSPECTED`, `NO_MATCH`, a failed challenge) the check locks
+for 5 minutes (`retry_limit`, `lockout_minutes` in `configs/pad_config.yaml`). `RETRY` and `TECH_FAILURE`
+do not count: they are no-decision attempts (no face, too dark, camera trouble), so a person standing in
+the wrong place is not locked out. An administrator can lift a lock early from the backend's admin page
+(`DELETE /users/<id>/lock` with the admin token); restarting the service also clears it. Every attempt is appended to `logs/attempts.jsonl` – decision, score, frame
 counts, timings, model and config version, no images. Stop the service with Ctrl+C.
 
 Other options: `--privacy` (no camera image on the page, see above), `--set` / `--models` (try a setting for one run, section 7), `--gpio` (LEDs and button, section 9), `--show` (desktop window on the Pi's own screen; SPACE starts an attempt), `--port 8080`, `--camera path/to/video.mp4` (replay a recording).

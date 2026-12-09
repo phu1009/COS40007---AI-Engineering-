@@ -87,6 +87,13 @@ class PiClient:
 
         return self._call("DELETE", f"/users/{quote(user_id, safe='')}", admin=True)
 
+    def unlock_user(self, user_id):
+        """Clear the device lockout of one face (3 rejected checks in a row): (http status, body),
+        200 {"unlocked", "was_locked"} or 404."""
+        from urllib.parse import quote
+
+        return self._call("DELETE", f"/users/{quote(user_id, safe='')}/lock", admin=True)
+
     def result(self, attempt_id):
         """(http status, body): 200 signed result | 202 still running | 404 unknown."""
         return self._call("GET", f"/result/{attempt_id}")

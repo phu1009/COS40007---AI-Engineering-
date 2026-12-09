@@ -267,7 +267,7 @@ async function load(keep) {
     ['Accounts', c.accounts, `${c.admins} administrator${c.admins === 1 ? '' : 's'}`],
     ['Faces on the device', d.faces_error ? '–' : c.faces, d.faces_error ? esc(d.faces_error) : 'encrypted templates'],
     ['Without an account', d.faces_error ? '–' : c.unlinked, 'registered on the Pi only'],
-    ['Locked accounts', c.locked, 'after 5 wrong passwords'],
+    ['Locked', c.locked + (c.face_locked || 0), `${c.locked} by password, ${c.face_locked || 0} face check${c.face_locked === 1 ? '' : 's'} on the device`],
     ['Photos kept', d.faces_error ? '–' : c.photos, 'people who agreed'],
     ['Device', d.reachable ? '<span class="ok">Online</span>' : '<span class="bad">Offline</span>',
       d.reachable ? `${esc(d.model)}, config v${esc(d.config)}, challenge ${d.challenge ? 'on' : 'off'}` : esc(d.url)],
@@ -283,8 +283,9 @@ function renderAccounts() {
   $('nAcc').textContent = `${rows.length} of ${O.accounts.length}`;
   $('accounts').innerHTML = rows.map(a => {
     const f = a.face, st = [a.locked ? '<span class="tag locked">Locked</span>' : '',
+      a.face_locked ? '<span class="tag locked">Face locked</span>' : '',
       a.face_missing ? '<span class="tag missing">Face missing</span>' : '',
-      !a.face_user_id ? '<span class="tag">No face</span>' : ''].join(' ') || 'Active';
+      !a.face_user_id ? '<span class="tag">No face</span>' : ''].filter(Boolean).join(' ') || 'Active';
     return `<tr data-kind="account" data-id="${esc(a.username)}" aria-selected="${sel && sel.kind === 'account' && sel.id === a.username}" tabindex="0">
       <td><span class="who">${esc(a.display_name || a.username)}</span><span class="sub">${esc(a.username)}</span></td>
       <td>${a.role === 'admin' ? '<span class="tag admin">Admin</span>' : 'User'}</td>
@@ -312,7 +313,7 @@ const EV = {signed_in: 'Signed in', password_failed: 'Wrong password', face_resu
   account_created: 'Account created', register_started: 'Registration started', register_failed: 'Registration failed',
   result_rejected: 'Result rejected', otp_sent: 'One-time code sent', password_changed: 'Password changed',
   account_deleted: 'Account deleted', face_added: 'Face sample added', photos_deleted: 'Photos deleted by the owner',
-  admin_viewed_face: 'Admin viewed face samples', admin_unlocked: 'Admin unlocked', admin_role: 'Admin changed role',
+  admin_viewed_face: 'Admin viewed face samples', admin_unlocked: 'Admin unlocked', admin_unlocked_face: 'Admin unlocked face check', admin_role: 'Admin changed role',
   admin_password_reset: 'Admin reset password', admin_deleted_account: 'Admin deleted account',
   admin_deleted_sample: 'Admin deleted a sample', admin_deleted_photos: 'Admin deleted photos',
   admin_deleted_face: 'Admin deleted a face', admin_linked_face: 'Admin created account for a face',
@@ -326,6 +327,7 @@ function detailText(e) {
   if (d.by) parts.push(`by ${d.by}`);
   if (d.role) parts.push(d.role);
   if (d.face_user_id) parts.push(d.face_user_id);
+  if (d.was_locked === false) parts.push('was not locked');
   if (d.problems) parts.push(d.problems.join('; '));
   if (d.message) parts.push(d.message);
   if (d.ip && !parts.length) parts.push(d.ip);
@@ -336,6 +338,11 @@ function renderAudit() {
     <td>${esc(EV[e.event] || e.event)}</td><td class="d">${esc(detailText(e))}</td></tr>`).join('');
 }
 
+function lockHtml(f) {
+  const l = f && f.lock; if (!l) return '';
+  if (l.locked_for_s > 0) return `<span class="bad">Face check locked on the device, ${Math.ceil(l.locked_for_s / 60)} min left</span>`;
+  return l.failures ? `${l.failures} of ${l.retry_limit} rejected face checks in a row` : '';
+}
 function clearDetail() {
   sel = null;
   $('detail').innerHTML = '<h3>Details</h3><p class="none">Select an account or a face to see its samples and manage it.</p>';
@@ -368,11 +375,13 @@ async function select(kind, id, quiet) {
     <dl class="kv"><dt>User name</dt><dd>${esc(a.username)}</dd><dt>Role</dt><dd>${a.role === 'admin' ? 'Administrator' : 'User'}</dd>
       <dt>Created</dt><dd>${when(a.created_at)}</dd><dt>Last sign-in</dt><dd>${when(a.last_sign_in)}</dd>
       <dt>Face id</dt><dd>${esc(a.face_user_id || 'none: password + one-time code')}</dd>
-      <dt>Status</dt><dd>${a.locked ? '<span class="bad">Locked</span>' : 'Active'}${a.failed_passwords ? `, ${a.failed_passwords} wrong password(s)` : ''}</dd></dl>
+      <dt>Status</dt><dd>${a.locked ? '<span class="bad">Locked</span>' : 'Active'}${a.failed_passwords ? `, ${a.failed_passwords} wrong password(s)` : ''}</dd>
+      ${lockHtml(f) ? `<dt>Face check</dt><dd>${lockHtml(f)}</dd>` : ''}</dl>
     ${a.face_user_id ? `<div class="section"><h4>Face samples</h4>${samplesHtml(f, a.face_user_id)}
       ${photos ? '<button class="btn small danger" id="dPhotos" type="button">Delete photos (keep templates)</button>' : ''}</div>` : ''}
     <div class="section"><h4>Manage</h4>
-      <div class="row">${a.locked ? '<button class="btn small" id="dUnlock" type="button">Unlock</button>' : ''}
+      <div class="row">${a.locked ? '<button class="btn small" id="dUnlock" type="button">Unlock password</button>' : ''}
+        ${f && f.lock && (f.lock.locked_for_s > 0 || f.lock.failures) ? `<button class="btn small" id="dFaceUnlock" type="button">${f.lock.locked_for_s > 0 ? 'Unlock face check' : 'Reset face check count'}</button>` : ''}
         ${me ? '' : `<button class="btn small" id="dRole" type="button">${a.role === 'admin' ? 'Make user' : 'Make administrator'}</button>`}</div>
       <div class="row" style="margin-top:10px"><input type="password" id="dPw" placeholder="Temporary password (8+)" autocomplete="new-password" aria-label="Temporary password">
         <button class="btn small" id="dReset" type="button">Set password</button></div>
@@ -385,6 +394,7 @@ async function select(kind, id, quiet) {
   const act = async (path, body) => { const r = await api(path, body || {}); say(r.data.message, r.status === 200); await load(true); };
   const u = encodeURIComponent(a.username);
   if ($('dUnlock')) $('dUnlock').onclick = () => act(`/api/admin/account/${u}/unlock`);
+  if ($('dFaceUnlock')) $('dFaceUnlock').onclick = () => act(`/api/admin/face/${encodeURIComponent(a.face_user_id)}/unlock`);
   if ($('dRole')) $('dRole').onclick = () => act(`/api/admin/account/${u}/role`, {role: a.role === 'admin' ? 'user' : 'admin'});
   $('dReset').onclick = () => { const pw = $('dPw').value; $('dPw').value = ''; act(`/api/admin/account/${u}/password`, {password: pw}); };
   if ($('dPhotos')) armed($('dPhotos'), 'Click again to delete the photos', () => act(`/api/admin/face/${encodeURIComponent(a.face_user_id)}/photos/delete`));
@@ -399,7 +409,9 @@ async function showFace(id) {
   const f = r.status === 200 ? r.data : null, photos = f ? f.samples.filter(x => x.photo).length : 0;
   $('detail').innerHTML = `<h3>${esc(f0.display_name)}</h3>
     <dl class="kv"><dt>Face id</dt><dd>${esc(id)}</dd><dt>Registered</dt><dd>${when(f0.created_at)}</dd>
-      <dt>Last login</dt><dd>${when(f0.last_login_at)}</dd><dt>Account</dt><dd>none: registered on the Pi only</dd></dl>
+      <dt>Last login</dt><dd>${when(f0.last_login_at)}</dd><dt>Account</dt><dd>none: registered on the Pi only</dd>
+      ${lockHtml(f) ? `<dt>Face check</dt><dd>${lockHtml(f)}</dd>` : ''}</dl>
+    ${f && f.lock && f.lock.locked_for_s > 0 ? '<div class="row"><button class="btn small" id="dFaceUnlock" type="button">Unlock face check</button></div>' : ''}
     <div class="section"><h4>Face samples</h4>${samplesHtml(f, id)}
       ${photos ? '<button class="btn small danger" id="dPhotos" type="button">Delete photos (keep templates)</button>' : ''}</div>
     <form class="section" id="fLink"><h4>Create an account for this face</h4>
@@ -410,6 +422,8 @@ async function showFace(id) {
     <div class="section"><button class="btn small danger" id="dFace" type="button">Delete this face from the device</button></div>`;
   bindSamples(id);
   const fid = encodeURIComponent(id);
+  if ($('dFaceUnlock')) $('dFaceUnlock').onclick = async () => {
+    const r2 = await api(`/api/admin/face/${fid}/unlock`, {}); say(r2.data.message, r2.status === 200); load(true); };
   if ($('dPhotos')) armed($('dPhotos'), 'Click again to delete the photos', async () => {
     const r2 = await api(`/api/admin/face/${fid}/photos/delete`, {}); say(r2.data.message, r2.status === 200); load(true); });
   $('fLink').onsubmit = async e => { e.preventDefault();

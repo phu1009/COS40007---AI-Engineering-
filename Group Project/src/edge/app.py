@@ -172,6 +172,7 @@ def make_handler(state):
                         return self._json(503, {"message": "face recognition is off"})
                     users = [{k: u.get(k) for k in ("user_id", "display_name", "templates", "created_at",
                                                     "last_login_at", "login_count", "consent_version", "photo_consent")}
+                             | {"locked_for_s": round(state.lockouts.locked_for(u["user_id"]), 1)}
                              for u in state.identity.store.list_users()]
                     self._json(200, {"users": users})
             elif self.path.startswith("/users/"):
@@ -196,7 +197,9 @@ def make_handler(state):
             samples = [{**t, "photo": ("data:image/jpeg;base64," + base64.b64encode(photos[t["template_id"]]).decode())
                         if t["template_id"] in photos else None} for t in store.template_info(uid)]
             events = [{k: e[k] for k in ("ts", "event", "detail")} for e in store.events(15, uid)]
-            body = json.dumps({"user": user, "samples": samples, "events": events}).encode()
+            lock = {"locked_for_s": round(state.lockouts.locked_for(uid), 1), "failures": state.lockouts.failures(uid),
+                    "retry_limit": state.lockouts.retry_limit}
+            body = json.dumps({"user": user, "samples": samples, "events": events, "lock": lock}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -245,7 +248,8 @@ def make_handler(state):
             key = ident.user_id if ident.purpose == I.LOGIN else None
             locked = state.lockouts.locked_for(key)
             if locked > 0:
-                return self._json(423, {"message": f"Too many failed attempts - locked for {int(locked)} s."})
+                return self._json(423, {"message": f"Too many failed attempts - locked for {int(locked)} s.",
+                                        "locked_for_s": round(locked, 1)})
             aid = state.request(session_id, nonce, ident)
             if aid is None:
                 return self._json(409, {"message": "An attempt is already running."})
@@ -313,6 +317,13 @@ def make_handler(state):
             if state.identity is None:
                 return self._json(503, {"message": "face recognition is off"})
             rest = self.path[len("/users/"):].split("/")
+            if len(rest) == 2 and rest[1] == "lock":  # DELETE /users/<id>/lock: administrator unlock
+                uid = unquote(rest[0])
+                if state.identity.store.get_user(uid) is None:
+                    return self._json(404, {"message": f"'{uid}' is not registered"})
+                was = state.lockouts.clear(uid)
+                state.identity.store.log_event("unlocked", uid, {"actor": "api", "was_locked": was})
+                return self._json(200, {"unlocked": uid, "was_locked": was})
             if len(rest) == 3 and rest[1] == "templates":  # DELETE /users/<id>/templates/<template_id>
                 try:
                     ok = state.identity.store.delete_template(unquote(rest[0]), unquote(rest[2]), actor="api")
@@ -399,6 +410,8 @@ def draw(frame, face, obs, preview, attempt, last, info, chal=None, full=True, m
         if obs.reason == D.OK and preview is not None:
             live = preview >= info["threshold"]
             color, label = ((60, 180, 75) if live else (40, 40, 220)), f"{'live' if live else 'spoof?'} {preview:.2f}"
+        elif obs.reason == D.OK:  # idle browser view: a face is there, the score is not shown (runtime.idle_score)
+            color, label = (235, 235, 235), "face found"
         else:
             color, label = (0, 165, 255), obs.reason.lower().replace("_", " ")
         cv2.rectangle(img, (x, y), (x + bw, y + bh), color, 2)
@@ -482,6 +495,7 @@ def main(argv=None):
     view = not args.privacy
     policy = CameraPolicy(view, rt.get("camera_idle_off_s", 30))
     mirror = bool(rt.get("mirror_view", True))
+    idle_score = bool(rt.get("idle_score", False))
     state = SharedState(view)
     state.device = {"device_id": device_id, "key_id": signer.key_id, "public_key": signer.public_b64,
                     "signature_alg": "Ed25519"}
@@ -659,9 +673,13 @@ def main(argv=None):
                             "config_version": pipe.config_version, "code_version": version,
                             "camera": args.camera, "pad_models": pipe.settings["pad_models"],
                             "overrides": pipe.settings["overrides"], **meta})
+                if ident.purpose == I.LOGIN:  # counted before signing, so the result says where the user stands
+                    lockouts.register(ident.user_id, res["decision"])
+                    res["lockout"] = {"failures": lockouts.failures(ident.user_id),
+                                      "retry_limit": lockouts.retry_limit,
+                                      "lockout_minutes": lockouts.lockout_minutes,
+                                      "locked_for_s": round(lockouts.locked_for(ident.user_id), 1)}
                 signed = signer.sign(res)
-                if ident.purpose == I.LOGIN:
-                    lockouts.register(ident.user_id, signed["decision"])
                 with open(log_path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(signed) + "\n")
                 who = signed.get("identity") or {}
@@ -692,7 +710,9 @@ def main(argv=None):
                 want_jpeg = view and state.clients > 0
             if frame is not None and (want_jpeg or args.show):
                 if want_jpeg:
-                    img = draw(frame, face, obs, preview_score, attempt, last, info, chal, full=False, mirror=mirror)
+                    scored = attempt is not None or chal is not None or idle_score
+                    img = draw(frame, face, obs, preview_score if scored else None, attempt, last, info, chal,
+                               full=False, mirror=mirror)
                     state.publish(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 70])[1].tobytes())
                 if args.show:  # local screen only - nothing leaves the device
                     img = draw(frame, face, obs, preview_score, attempt, last, info, chal)

@@ -36,6 +36,16 @@ SECURITY_FAILS = ("SPOOF_SUSPECTED", "NO_MATCH")  # a face was shown and rejecte
 LOGIN, ENROLL = "login", "enroll"
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 
+# What a person can do about each outcome (shown under the message). RETRY hints come from the Pi.
+HINTS = {
+    "SPOOF_SUSPECTED": "If this was your own face: face the light (no bright window behind you), come a little "
+                       "closer and hold still for 2 seconds. Photos, screens and videos are refused.",
+    "CHALLENGE_FAILED": "Turn your head clearly to the side asked, then back to the centre.",
+    "NO_MATCH": "Look straight at the camera as when you registered, without a cap or sunglasses. "
+                "If your look has changed, ask an administrator.",
+    "TECH": "Check that the Raspberry Pi and its camera are on, then try again.",
+}
+
 
 @dataclass
 class Login:
@@ -61,6 +71,7 @@ class Login:
     purpose: str = LOGIN                # login | enroll (create account, or add a face sample)
     mode: str = "new"                   # enroll: new account or "add" a sample to the signed-in account
     pending: dict | None = None         # enroll "new": the account to create once the face is registered
+    locked_until: float = 0.0           # the Pi locked this face (rejected checks in a row): no new try before
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
@@ -154,9 +165,7 @@ class LoginService:
                              else "Look at the camera.")
             self.store.audit("face_started", login.username, attempt=login.attempt_id, try_no=login.face_tries)
         elif status == 423:
-            login.face_tries = int(self.L["face_attempts"])  # the device locked this user: no more tries now
-            login.security_fail = True
-            self._fail(login, body.get("message") or "Face check locked on the device.")
+            self._locked(login, float(body.get("locked_for_s") or 0))
         elif login.purpose == ENROLL:  # 401 admin token, 409 sample limit, 503 recognition off
             self.store.audit("device_refused", login.username, status=status, message=body.get("message"))
             login.face_tries = int(self.L["face_attempts"])
@@ -169,9 +178,20 @@ class LoginService:
             self.store.audit("device_refused", login.username, status=status, message=body.get("message"))
             self._after_failure(login, body.get("message") or f"The device answered {status}.", tech=True)
 
+    def _locked(self, login, seconds):
+        """The Pi locked this face: no more tries in this login, no fallback, and the page counts down."""
+        login.face_tries = int(self.L["face_attempts"])
+        login.security_fail = True
+        login.locked_until = self.clock() + max(0.0, seconds)
+        login.hint = ("Too many face checks were rejected in a row, so the face check is paused. "
+                      "Wait, then start again - or ask an administrator to unlock it.")
+        self._fail(login, "Face check paused on the device.")
+
     def _after_failure(self, login, message, tech=False, hint=""):
         """Another try, the one-time-code fallback, or the end of this login."""
         login.hint = hint
+        if tech and not hint:
+            login.hint = HINTS["TECH"]
         if login.face_tries < int(self.L["face_attempts"]):
             login.state, login.message = RETRY, message
         elif login.purpose == ENROLL:  # a face can only be registered with the live check
@@ -247,11 +267,22 @@ class LoginService:
             login.security_fail = True
             msg = ("The camera saw a photo, screen or video, not a live face." if decision == "SPOOF_SUSPECTED"
                    else "The face does not match this account.")
+            key = decision
             if signed.get("reason") == "CHALLENGE_FAILED":
-                msg = "The requested head movement was not seen."
-            return self._after_failure(login, msg)
+                msg, key = "The requested head movement was not seen.", "CHALLENGE_FAILED"
+            lock = signed.get("lockout") or {}
+            if float(lock.get("locked_for_s") or 0) > 0:  # this rejection locked the face on the Pi
+                return self._locked(login, float(lock["locked_for_s"]))
+            hint = HINTS[key]
+            left = int(lock.get("retry_limit") or 0) - int(lock.get("failures") or 0)
+            if lock and left > 0:
+                hint += (f" {left} more rejected check{'s' if left > 1 else ''} in a row will pause the face "
+                         f"check for {int(lock.get('lockout_minutes') or 5)} minutes.")
+            return self._after_failure(login, msg, hint=hint)
         if decision == "RETRY":
-            return self._after_failure(login, "The face check could not decide.", hint=signed.get("hint") or "")
+            return self._after_failure(login, "The face check could not decide.",
+                                       hint=(signed.get("hint") or "Look straight at the camera and hold still.")
+                                       + " This did not count as a failed check.")
         return self._after_failure(login, "The face check had a technical problem.", tech=True)
 
     def _judge_enroll(self, login, signed, decision):
@@ -505,4 +536,14 @@ class LoginService:
                 "message": login.message, "hint": login.hint,
                 "face_tries": login.face_tries, "face_attempts": int(self.L["face_attempts"]),
                 "can_retry": login.state == RETRY, "can_otp": login.state in (OTP_OFFERED, OTP_SENT),
-                "result": login.result, "stream_url": self.pi.stream_url if login.face_user_id else None}
+                "result": login.result, "stream_url": self.pi.stream_url if login.face_user_id else None,
+                "locked_for_s": round(max(0.0, login.locked_until - self.clock()), 1)}
+
+    def camera(self):
+        """For the sign-in page: the Pi's live view when the Pi runs in camera view (not --privacy)."""
+        try:
+            s = self.pi.status()
+        except PiUnavailable:
+            return {"reachable": False, "view": False, "stream_url": None}
+        view = s.get("view_mode", "camera" if s.get("preview") else "privacy") == "camera"
+        return {"reachable": True, "view": view, "stream_url": self.pi.stream_url if view else None}

@@ -54,7 +54,9 @@ class AdminConsole:
             f = faces.get(a["face_user_id"]) if a["face_user_id"] else None
             if a["face_user_id"]:
                 linked.add(a["face_user_id"])
+            face_lock = float((f or {}).get("locked_for_s") or 0)
             accounts.append({**a, "last_sign_in": last.get(a["username"]), "locked": a["locked_until"] > now,
+                             "face_locked": face_lock > 0, "face_locked_for_s": face_lock,
                              "face": None if f is None else {k: f.get(k) for k in
                                                              ("templates", "photo_consent", "last_login_at",
                                                               "created_at")},
@@ -74,6 +76,7 @@ class AdminConsole:
                      "counts": {"accounts": len(accounts), "admins": sum(a["role"] == "admin" for a in accounts),
                                 "faces": len(faces), "unlinked": len(unlinked),
                                 "locked": sum(a["locked"] for a in accounts),
+                                "face_locked": sum(1 for f in faces.values() if (f.get("locked_for_s") or 0) > 0),
                                 "photos": sum(1 for f in faces.values() if f.get("photo_consent"))},
                      "audit": self.store.audit_log(None, 60)}
 
@@ -111,6 +114,20 @@ class AdminConsole:
         self.store.update_account(username, failed_passwords=0, locked_until=0)
         self._audit(s, "admin_unlocked", username)
         return 200, {"message": f"{username} unlocked."}
+
+    def unlock_face(self, token, face_id):
+        """Clear the Pi's lockout of one face (3 rejected face checks in a row) before the 5 minutes end -
+        for a genuine user an administrator has spoken to, never because a login 'should' have passed."""
+        s, err = self.admin(token)
+        if err:
+            return err
+        status, body = self._pi(self.pi.unlock_user, face_id)
+        if status == 200:
+            self._audit(s, "admin_unlocked_face", self._owner(face_id), face_user_id=face_id,
+                        was_locked=body.get("was_locked"))
+            return 200, {"message": "Face check unlocked on the device." if body.get("was_locked")
+                         else "This face was not locked; its failure count was reset."}
+        return status, {"message": body.get("message") or f"device answered {status}"}
 
     def set_role(self, token, username, role):
         s, err = self.admin(token)

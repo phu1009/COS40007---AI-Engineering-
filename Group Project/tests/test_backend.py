@@ -35,10 +35,16 @@ class FakePi:
         self.edit = None  # function(signed) -> signed, to simulate tampering
         self.faces, self.deleted, self.delete_status = set(), [], 200
         self.users = {}  # what the Pi stores: {face id: {display_name, templates, photo_consent, photos}}
+        self.locks = {}  # face id -> seconds the device lockout still runs
+        self.lockout = None  # dict added to the next signed login result, like src/edge/app.py
+        self.view_mode = "camera"
 
     def start_attempt(self, session_id, nonce, user_id=None):
         if self.down:
             raise PiUnavailable("pi.test: no route")
+        if self.locks.get(user_id, 0) > 0:
+            return 423, {"message": f"Too many failed attempts - locked for {int(self.locks[user_id])} s.",
+                         "locked_for_s": self.locks[user_id]}
         self.requests.append({"session_id": session_id, "nonce": nonce, "user_id": user_id, "purpose": "login"})
         return self.start_status, {"attempt_id": f"a{len(self.requests)}", "message": "busy"}
 
@@ -68,7 +74,8 @@ class FakePi:
     def list_users(self):
         self._up()
         return 200, {"users": [{"user_id": k, "display_name": u["display_name"], "templates": len(u["templates"]),
-                                "photo_consent": int(u["photo_consent"]), "created_at": "t", "last_login_at": None}
+                                "photo_consent": int(u["photo_consent"]), "created_at": "t", "last_login_at": None,
+                                "locked_for_s": self.locks.get(k, 0)}
                                for k, u in self.users.items()]}
 
     def user_detail(self, uid):
@@ -79,7 +86,14 @@ class FakePi:
         return 200, {"user": {"user_id": uid, "display_name": u["display_name"], "photo_consent": int(u["photo_consent"]),
                               "templates": len(u["templates"])},
                      "samples": [{"template_id": t, "created_at": "t", "quality": {}, "photo": u["photos"].get(t)}
-                                 for t in u["templates"]], "events": []}
+                                 for t in u["templates"]], "events": [],
+                     "lock": {"locked_for_s": self.locks.get(uid, 0), "failures": 0, "retry_limit": 3}}
+
+    def unlock_user(self, uid):
+        self._up()
+        if uid not in self.users:
+            return 404, {"message": "not registered"}
+        return 200, {"unlocked": uid, "was_locked": self.locks.pop(uid, 0) > 0}
 
     def delete_sample(self, uid, tid):
         self._up()
@@ -121,6 +135,8 @@ class FakePi:
                "session_id": req["session_id"], "nonce": req["nonce"],
                "identity": {"mode": "verify", "claimed_user": req["user_id"],
                             "user_id": req["user_id"] if matched else None, "score": 0.71, "threshold": 0.363}}
+        if req["purpose"] == "login" and self.lockout is not None:
+            res["lockout"] = self.lockout
         if req["purpose"] == "enroll":
             res["identity"] = {"mode": req["mode"], "user_id": req["user_id"], "template_id": 1}
             if decision == "ENROLLED":
@@ -139,7 +155,8 @@ class FakePi:
     def status(self):
         if self.down:
             raise PiUnavailable("pi.test: no route")
-        return {"hint": "Hold still", "attempt_valid": 5, "attempt_needed": 12, "camera_on": True, "challenge": None}
+        return {"hint": "Hold still", "attempt_valid": 5, "attempt_needed": 12, "camera_on": True, "challenge": None,
+                "view_mode": self.view_mode}
 
 
 @pytest.fixture
@@ -458,7 +475,7 @@ def test_only_admins_open_the_console(env):
     assert console.overview(pi_req.session)[0] == 403
     status, ov = console.overview(token)
     assert status == 200 and ov["counts"] == {"accounts": 3, "admins": 1, "faces": 3, "unlinked": 1, "locked": 0,
-                                               "photos": 2}
+                                               "face_locked": 0, "photos": 2}
     assert [f["user_id"] for f in ov["unlinked"]] == ["orphan1"]
     phu = next(a for a in ov["accounts"] if a["username"] == "phu")
     assert phu["face"]["templates"] == 2 and phu["last_sign_in"] and "password_hash" not in str(ov)
@@ -525,3 +542,64 @@ def test_deleted_account_session_ends(env):
     assert svc.session(linh_token)
     console.delete_account(token, "linh")
     assert svc.session(linh_token) is None
+
+
+# --- device lockout, hints and the live view on the sign-in page ------------------------------------
+def test_device_lock_counts_down_and_has_no_fallback(env):
+    svc, pi, store, clock, _ = env
+    pi.locks["s01"] = 110.0
+    _, body = login(svc)
+    assert body["state"] == SV.FAILED and body["locked_for_s"] == 110 and not body["can_otp"]
+    assert "administrator" in body["hint"]
+    clock.t += 50
+    assert svc.poll(body["login_id"])[1]["locked_for_s"] == 60
+    assert svc.send_otp(body["login_id"])[0] == 409
+
+
+def test_the_rejection_that_locks_ends_the_login_at_once(env):
+    svc, pi, *_ = env
+    pi.outcomes = [("SPOOF_SUSPECTED", False)]
+    pi.lockout = {"failures": 0, "retry_limit": 3, "lockout_minutes": 5, "locked_for_s": 300.0}
+    _, body = login(svc)
+    _, body = svc.poll(body["login_id"])
+    assert body["state"] == SV.FAILED and body["locked_for_s"] == 300 and not body["can_retry"]
+
+
+def test_failures_explain_what_to_do(env):
+    svc, pi, *_ = env
+    pi.outcomes = [("SPOOF_SUSPECTED", False), ("RETRY", False)]
+    pi.lockout = {"failures": 1, "retry_limit": 3, "lockout_minutes": 5, "locked_for_s": 0}
+    _, body = login(svc)
+    _, body = svc.poll(body["login_id"])
+    assert body["state"] == SV.RETRY and "face the light" in body["hint"]
+    assert "2 more rejected checks" in body["hint"] and body["result"]["score_live"] == 0.97
+    svc.retry_face(body["login_id"])
+    _, body = svc.poll(body["login_id"])
+    assert body["state"] == SV.RETRY and "did not count" in body["hint"]
+
+
+def test_admin_unlocks_a_face_on_the_device(env):
+    console, token, svc, pi, store = admin_env(env)
+    pi.locks["u-linh"] = 200.0
+    _, ov = console.overview(token)
+    linh = next(a for a in ov["accounts"] if a["username"] == "linh")
+    assert ov["counts"]["face_locked"] == 1 and linh["face_locked"] and linh["face_locked_for_s"] == 200
+    assert console.face(token, "u-linh")[1]["lock"]["locked_for_s"] == 200
+    status, body = console.unlock_face(token, "u-linh")
+    assert status == 200 and "unlocked" in body["message"] and "u-linh" not in pi.locks
+    ev = next(e for e in store.audit_log(None, 5) if e["event"] == "admin_unlocked_face")
+    assert ev["username"] == "linh" and '"by": "phu"' in ev["detail"]
+    assert console.unlock_face(token, "nope")[0] == 404
+    pi.down = True
+    assert console.unlock_face(token, "u-linh")[0] == 503
+    _, body = login(svc, "linh", "linh password")  # an ordinary user cannot
+    assert console.unlock_face(svc.logins[body["login_id"]].session, "u-linh")[0] == 401
+
+
+def test_sign_in_page_gets_the_live_view_only_in_camera_mode(env):
+    svc, pi, *_ = env
+    assert svc.camera() == {"reachable": True, "view": True, "stream_url": pi.stream_url}
+    pi.view_mode = "privacy"
+    assert svc.camera()["stream_url"] is None
+    pi.down = True
+    assert svc.camera()["reachable"] is False

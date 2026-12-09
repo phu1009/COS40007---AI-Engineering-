@@ -22,11 +22,12 @@ API (JSON; POST needs the header X-Requested-With: asl, so other sites cannot po
     GET  /api/me/face              own samples on the Pi, with photos if they were kept
     POST /api/account/photos/delete  withdraw the photo consent: the Pi deletes the photos
     POST /api/logout
+    GET  /api/camera                 the Pi's live view for the sign-in page (camera view mode only)
 
 Administration (/admin; accounts with role "admin", see `admin set-role`):
     GET  /api/admin/overview | /api/admin/account/<user> | /api/admin/face/<face id>
     POST /api/admin/account/<user>/unlock | role {"role"} | password {"password"} | delete
-    POST /api/admin/face/<face id>/link {"username", "password", "display_name"} | delete | photos/delete
+    POST /api/admin/face/<face id>/link {"username", "password", "display_name"} | delete | photos/delete | unlock
     POST /api/admin/face/<face id>/sample/<template id>/delete
 The session cookie is HttpOnly, SameSite=Strict, random and kept only in memory.
 """
@@ -116,6 +117,8 @@ def make_handler(svc, pi_origin, logo):
                 if not f.is_relative_to(STATIC) or f.suffix not in STATIC_TYPES or not f.is_file():
                     return self.send_error(404)
                 return self._send(200, f.read_bytes(), STATIC_TYPES[f.suffix])
+            if path == "/api/camera":
+                return self._json(200, svc.camera())
             if path == "/api/config":
                 return self._json(200, {"logo": logo, "registration": bool(svc.R.get("enabled", True))})
             if path == "/api/me":
@@ -196,6 +199,8 @@ def make_handler(svc, pi_origin, logo):
                     return console.delete_face(tok, target)
                 if action == "photos/delete":
                     return console.delete_photos(tok, target)
+                if action == "unlock":
+                    return console.unlock_face(tok, target)
                 if len(parts) == 7 and parts[4] == "sample" and parts[6] == "delete":
                     return console.delete_sample(tok, target, unquote(parts[5]))
             return 404, {"message": "unknown admin action"}
