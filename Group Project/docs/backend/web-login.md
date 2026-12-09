@@ -44,11 +44,14 @@ and the device (its Register and People tabs come back with `--local-admin`, for
   `python -m src.backend.admin set-role phu admin`; after that, admins change roles on the page. An admin
   signs in like everyone else (password + face) and then opens *Admin console*. The Pi's admin token stays
   on the backend; the browser never sees it.
-- **Overview:** accounts, administrators, faces on the device, faces without an account, locked accounts,
-  people who agreed to photos, and the device (online, model, config, challenge).
+- **Overview:** accounts, administrators, faces on the device, faces without an account, locked accounts
+  (by password, and face checks paused on the Pi), people who agreed to photos, and the device (online,
+  model, config, challenge).
 - **Accounts:** search; per account its face samples (photos if kept, otherwise "template only"), last
-  sign-in, status and activity. Unlock, make administrator / user, set a temporary password, delete one
-  sample, delete the photos (templates stay), delete the account with its face data. Not on yourself.
+  sign-in, status and activity. Unlock the password, unlock the face check on the Pi (after 3 rejected
+  checks in a row; `admin_unlocked_face` in the audit log), make administrator / user, set a temporary
+  password, delete one sample, delete the photos (templates stay), delete the account with its face data.
+  Not on yourself.
 - **Faces without an account** (registered on the Pi directly): see their samples, create an account for
   the face (user name + temporary password), or delete the face from the device.
 - **Audit log:** every sign-in step and every administrator action (`admin_*`, with who did it). Opening a
@@ -106,8 +109,14 @@ phones).
 1. **Password** – checked against a scrypt hash. A wrong user name and a wrong password get the same
    answer; 5 wrong passwords lock the account for 15 min, and one address may try 30 times per 15 min.
 2. **Face** – the backend creates a random nonce and asks the Pi for a 1:1 check of the account's face
-   (`POST /attempt` with `session_id`, `nonce`, `user_id`). The page shows the Pi's live camera view and
-   its hints (or challenge requests) while the check runs.
+   (`POST /attempt` with `session_id`, `nonce`, `user_id`). The page shows the Pi's hints (or challenge
+   requests) while the check runs.
+
+   *Live view:* when the Pi runs in camera view, the camera window shows the Pi's live view from the
+   moment the page opens (`GET /api/camera`), so people line up their face while typing the password. It
+   is marked "Live, not recorded", stops while the tab is hidden and after signing in (the Pi switches the
+   camera off 30 s later), and shows the face box with its liveness score (`runtime.idle_score`). In privacy mode, or with the
+   Pi offline, the window says so instead of staying black.
 3. **Verify** – the Pi's result is trusted only if all of these hold (`src/backend/security.py`):
    it comes from the pinned device and its Ed25519 signature verifies with the pinned key; it carries this
    login's `session_id` and `nonce`; the nonce is less than 120 s old and used for the first time; it is a
@@ -120,10 +129,13 @@ phones).
 |---|---|
 | PASS | signed in (session cookie: random, HttpOnly, SameSite=Strict, 30 min) |
 | SPOOF_SUSPECTED, NO_MATCH, failed challenge | may try again (3 face checks per login); **never** the one-time code |
-| RETRY (no face, too dark, ...) | try again with the Pi's hint; after 3, the one-time code |
+| the 3rd rejection in a row (Pi lockout) | login ends; the page counts down the 5 min and *Start again* waits for it |
+| RETRY (no face, too dark, ...) | try again with the Pi's hint; does not count towards the lockout; after 3, the one-time code |
 | TECH_FAILURE, Pi not reachable, no result in 30 s | try again; after 3, the one-time code |
 | unverifiable result | login ends, no fallback, `result_rejected` in the audit log |
 
+   Each failure shows what to do (light, distance, look as when registered), the device's result with
+   its scores, and how many rejected checks are left before the lockout.
 5. **One-time code** – the fallback when the face check cannot run (accessibility, broken camera). A
    6-digit code, valid 5 min, 3 tries. *Prototype delivery:* the code is printed in the backend console
    and written to `logs/backend/otp_outbox.log` instead of a text message or e-mail.
@@ -137,7 +149,8 @@ The signed-in page shows the method (password + face / one-time code), the liven
 with their thresholds, "Result signature: Verified" with the device key id, and the recent activity.
 The audit log (`python -m src.backend.admin audit`) records the rejected and failed attempts, for example
 three `SPOOF_SUSPECTED` results for a phone photo followed by `login_failed` with no code offered.
-`tests/test_backend.py` (37 tests) covers edited results (score, match, nonce, device), a replayed
+`tests/test_backend.py` (42 tests) covers the device lockout (countdown, no fallback, administrator
+unlock), the failure hints, the live view in camera / privacy mode, edited results (score, match, nonce, device), a replayed
 result, an expired nonce, clock skew, wrong passwords and lockout, the fallback rules, session expiry,
 registration (bad input, spoof, duplicate face, device offline, result for another face id), adding a
 face sample, changing the password, deleting the account with its face data, the photo consent, and the

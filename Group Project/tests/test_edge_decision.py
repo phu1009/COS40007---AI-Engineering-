@@ -78,12 +78,33 @@ def test_retry_limiter_locks_after_limit_and_resets_on_pass():
     lim.register(D.SPOOF_SUSPECTED)
     lim.register(D.PASS)
     lim.register(D.SPOOF_SUSPECTED)
-    lim.register(D.RETRY)
+    lim.register("NO_MATCH")
     assert lim.locked_for() == 0
     lim.register(D.SPOOF_SUSPECTED)
     assert lim.locked_for() == 5 * 60
     clock.t = 5 * 60
     assert lim.locked_for() == 0
+
+
+def test_no_decision_attempts_do_not_lock_a_genuine_user_out():
+    lim = D.RetryLimiter(3, 5, clock=FakeClock())
+    for status in [D.RETRY] * 5 + [D.TECH_FAILURE] * 5:  # no face / too dark / camera trouble
+        lim.register(status)
+    assert lim.locked_for() == 0 and lim.failures == 0
+    lim.register(D.SPOOF_SUSPECTED)
+    lim.register(D.RETRY)  # neither counts nor resets
+    lim.register(D.SPOOF_SUSPECTED)
+    assert lim.failures == 2
+
+
+def test_administrator_unlock():
+    book = D.LockoutBook(3, 5, clock=FakeClock())
+    assert book.clear("alice") is False  # never seen
+    for _ in range(3):
+        book.register("alice", D.SPOOF_SUSPECTED)
+    assert book.locked_for("alice") == 300 and book.clear("alice") is True
+    assert book.locked_for("alice") == 0 and book.failures("alice") == 0
+    assert book.retry_limit == 3 and book.lockout_minutes == 5
 
 
 def test_config_lists_versioned_model_files():

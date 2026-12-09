@@ -26,6 +26,8 @@ TOO_BRIGHT = "TOO_BRIGHT"
 BLURRY = "BLURRY"
 FACE_NOT_FRONTAL = "FACE_NOT_FRONTAL"  # registration only: head turned or tilted
 
+NOT_COUNTED = {RETRY, TECH_FAILURE}  # lockout: no-decision outcomes (see RetryLimiter)
+
 PREDICTED_CLASS = {PASS: "bona_fide", SPOOF_SUSPECTED: "attack"}  # RETRY / TECH_FAILURE: no class
 
 # Technical error codes (TECH_FAILURE); RETRY uses the frame reasons above as its error_code.
@@ -138,7 +140,13 @@ class Attempt:
 
 
 class RetryLimiter:
-    """Locks the login after `retry_limit` failed attempts in a row."""
+    """Locks the login after `retry_limit` rejected attempts in a row.
+
+    Only a rejection counts (SPOOF_SUSPECTED, NO_MATCH, a failed challenge): the device saw a face and
+    said no. RETRY (no face, too dark, too far, blurry) and TECH_FAILURE are no-decision attempts in
+    ISO/IEC 30107-3 terms - counting them would lock out a genuine user who stood in the wrong place
+    without making an attack any harder, since a RETRY reveals no score. They neither count nor reset.
+    """
 
     def __init__(self, retry_limit, lockout_minutes, clock=time.monotonic):
         self.retry_limit = int(retry_limit)
@@ -150,11 +158,15 @@ class RetryLimiter:
     def locked_for(self):
         return max(0.0, self.locked_until - self.clock())
 
+    def clear(self):
+        """Administrator unlock: forget the failures and the lock."""
+        self.failures, self.locked_until = 0, 0.0
+
     def register(self, status):
         if status == PASS:
             self.failures = 0
             return
-        if status == TECH_FAILURE:  # logged, but not the user's fault
+        if status in NOT_COUNTED:  # no decision was made: logged, but not held against the user
             return
         self.failures += 1
         if self.failures >= self.retry_limit:
@@ -183,6 +195,14 @@ class LockoutBook:
             self.limiters[key] = RetryLimiter(*self.args)
         return self.limiters[key]
 
+    @property
+    def retry_limit(self):
+        return int(self.args[0])
+
+    @property
+    def lockout_minutes(self):
+        return float(self.args[1])
+
     def locked_for(self, key=None):
         with self.lock:
             return self._get(key).locked_for()
@@ -190,3 +210,17 @@ class LockoutBook:
     def register(self, key, status):
         with self.lock:
             self._get(key).register(status)
+
+    def failures(self, key=None):
+        with self.lock:
+            return self._get(key).failures
+
+    def clear(self, key=None):
+        """Administrator unlock of one user (or the device-wide limiter). True if it was locked."""
+        with self.lock:
+            lim = self.limiters.get(key or self.DEVICE)
+            if lim is None:
+                return False
+            was = lim.locked_for() > 0
+            lim.clear()
+            return was
