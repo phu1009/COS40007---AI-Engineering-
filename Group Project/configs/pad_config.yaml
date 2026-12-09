@@ -28,6 +28,7 @@ model:
       threshold: 0.934        # its validation threshold (BPCER 5 %); used when it runs alone, unless --set decision.threshold
       sha256: df2523c4b0eeb46b3c363ed1d75a9c0de5658a79a3d31e6c06cf217f13554615
       release: pad-model-v0.2.0
+      version: 0.2.0          # shown as model "team@0.2.0" in logs, signed results and both pages
       enabled: false
 decision:
   threshold: 0.50         # placeholder - final value chosen on validation data (BPCER <= 5%)

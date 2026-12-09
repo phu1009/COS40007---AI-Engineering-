@@ -26,6 +26,16 @@ def active_model_files(model_cfg):
     return files
 
 
+def model_version(model_cfg):
+    """What the attempt log, the signed result and the pages call the PAD model in use: the package
+    (minifasnet-baseline@0.1.0) unless an active file has a version of its own (the team model)."""
+    active = active_model_files(model_cfg)
+    if not any(f.get("version") for f in active):
+        return f'{model_cfg["name"]}@{model_cfg["version"]}'
+    return "+".join(f'{f.get("name") or f["path"].split("/")[-1]}@{f.get("version") or model_cfg["version"]}'
+                    for f in active)
+
+
 def apply_overrides(cfg, sets=(), models=None):
     """Return a copy of cfg with `section.key=value` overrides (values parsed as YAML) and, if
     `models` is given, only the PAD models whose path contains that text enabled ('all' = every model)."""

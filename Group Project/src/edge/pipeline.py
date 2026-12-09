@@ -5,7 +5,7 @@ import time
 import cv2
 
 from . import decision as D
-from .settings import DEFAULT_CONFIG, ROOT, active_model_files, apply_overrides, load_config  # noqa: F401
+from .settings import DEFAULT_CONFIG, ROOT, active_model_files, apply_overrides, load_config, model_version  # noqa: F401
 from .vision import (MiniFASNetPAD, YuNetDetector, check_model_file, check_pose, check_quality, default_threads,
                      to_training_box)
 
@@ -34,7 +34,7 @@ class EdgePipeline:
             "pad_models": [f["path"].split("/")[-1] for f in active_model_files(cfg["model"])],
             "overrides": cfg.get("_overrides", []),
         }
-        self.model_version = f'{cfg["model"]["name"]}@{cfg["model"]["version"]}'
+        self.model_version = model_version(cfg["model"])
         self.config_version = cfg["config_version"]
         self.det_path = det
         self.refiner = None
