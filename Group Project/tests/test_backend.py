@@ -659,3 +659,28 @@ def test_web_links_prefer_hostname_then_ip():
     assert web_links("0.0.0.0", 8080, hostname="asl-pi", ip="172.20.10.2") == [
         "http://asl-pi.local:8080", "http://172.20.10.2:8080", "http://localhost:8080"]
     assert web_links("127.0.0.1", 9000) == ["http://127.0.0.1:9000"]
+
+
+def test_admin_cli_renames_an_account(tmp_path):
+    import yaml
+
+    from src.backend import admin
+    from src.backend.store import BackendStore
+    cfg = yaml.safe_load(open(admin.DEFAULT_CONFIG))
+    cfg["storage"]["db"] = str(tmp_path / "b.db")
+    conf = tmp_path / "c.yaml"
+    conf.write_text(yaml.safe_dump(cfg))
+    store = BackendStore(tmp_path / "b.db")
+    store.add_account("phu", "hash", "u-1", "Phu")
+    store.update_account("phu", role="admin")
+    store.audit("signed_in", "phu")
+    store.add_account("other", "hash")
+    assert admin.main(["--config", str(conf), "rename", "phu", "admin"]) == 0
+    store = BackendStore(tmp_path / "b.db")
+    acc = store.account("admin")
+    assert store.account("phu") is None
+    assert (acc["role"], acc["face_user_id"], acc["password_hash"]) == ("admin", "u-1", "hash")
+    assert {e["event"] for e in store.audit_log("admin")} >= {"signed_in", "account_renamed"}
+    for bad in (["admin", "other"], ["nobody", "x1y"], ["admin", "A!"]):
+        with pytest.raises(SystemExit):
+            admin.main(["--config", str(conf), "rename", *bad])

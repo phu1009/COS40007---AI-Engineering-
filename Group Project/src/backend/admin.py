@@ -5,6 +5,7 @@
     python -m src.backend.admin list | device | audit [USER] [-n 30]
     python -m src.backend.admin passwd USER | set-face USER FACE_ID | set-face USER --none
     python -m src.backend.admin unlock USER | delete USER
+    python -m src.backend.admin rename OLD NEW    # change a user name (password, face, role and history stay)
     python -m src.backend.admin sync-names        # show each account's name in the Pi's people list
     python -m src.backend.admin set-role USER admin   # USER can open /admin (after signing in) - the first admin
 
@@ -20,6 +21,7 @@ import os
 import sys
 
 from . import security as S
+from .service import USERNAME
 from .app import DEFAULT_CONFIG, ROOT, load
 from .pi_client import PiClient, PiUnavailable
 from .store import BackendStore
@@ -55,6 +57,9 @@ def main(argv=None):
     f.add_argument("--none", action="store_true")
     for name in ("unlock", "delete"):
         sub.add_parser(name).add_argument("username")
+    rn = sub.add_parser("rename", help="change a user name; password, face, role and history stay")
+    rn.add_argument("old")
+    rn.add_argument("new")
     sub.add_parser("sync-names", help="send each account's display name to the Pi (needs ASL_ADMIN_TOKEN)")
     r = sub.add_parser("set-role", help="admin: can open /admin after signing in; user: cannot")
     r.add_argument("username")
@@ -100,6 +105,18 @@ def main(argv=None):
     elif args.cmd == "delete":
         print("deleted" if store.delete_account(args.username) else "no such user")
         store.audit("account_deleted", args.username)
+    elif args.cmd == "rename":
+        old, new = args.old.strip().lower(), args.new.strip().lower()
+        if not USERNAME.match(new):
+            raise SystemExit("user name: 3-32 characters, a-z 0-9 . _ - (starting with a letter or digit)")
+        if not store.account(old):
+            raise SystemExit(f"no account {old}")
+        if store.account(new):
+            raise SystemExit(f"{new} exists")
+        if not store.rename_account(old, new):
+            raise SystemExit("rename failed")
+        store.audit("account_renamed", new, old=old, by="cli")
+        print(f"{old} is now {new}; restart the backend (python -m src.backend.app) and sign in as {new}")
     elif args.cmd == "sync-names":
         dev = store.device()
         url = dev["url"] if dev else cfg["device"]["url"]
