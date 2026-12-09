@@ -1,0 +1,150 @@
+# Team PAD model on CelebA-Spoof: data -> fine-tune MiniFASNetV2 -> LBP+SVM baseline -> whole-photo check
+# through the Pi's own pipeline -> report -> (optional) GitHub Release for the Pi.
+# Code: "Group Project/src/training", settings: "Group Project/configs/team_model.yaml".
+#
+# Triggers
+#   workflow_dispatch  full run (about 1.5 h on a CPU runner), results committed back; release=true
+#                      attaches the ONNX to release pad-model-v<version> so the Pi can fetch it
+#                      (src/edge/fetch_models.py). release_run=<run id> publishes the model of an earlier
+#                      run instead (no training) - the sha256 in configs/pad_config.yaml stays valid.
+#   pull_request       smoke run on a small sample (checks the pipeline, publishes nothing)
+name: Team model (CelebA-Spoof)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Attach the ONNX model to release pad-model-v<version> (needs a full run)'
+        type: boolean
+        default: false
+      epochs:
+        description: 'Override train.epochs (0 = config)'
+        type: number
+        default: 0
+      release_run:
+        description: 'Only publish the model of this earlier run id (no training)'
+        type: string
+        default: 
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'Group Project/src/training/**'
+      - 'Group Project/configs/team_model.yaml'
+      - '.github/workflows/team-model.yml'
+permissions:
+  contents: write                 # commit the results (dispatch) and create the release
+  actions: read                   # release_run: download an earlier run's artifact
+
+concurrency:
+  group: team-model-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: '1'
+  HF_HUB_DISABLE_PROGRESS_BARS: '1'
+  QUICK: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+
+jobs:
+  publish-earlier-run:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_run != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.release_run }}
+          github-token: ${{ github.token }}
+          pattern: team-model-*
+          merge-multiple: true
+          path: /tmp/art
+      - name: Release for the Pi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find /tmp/art -type f | sort
+          V=$(python3 -c "import yaml; print(yaml.safe_load(open('Group Project/configs/team_model.yaml'))['version'])")
+          F=$(find /tmp/art -name '*.onnx' | head -1)
+          sha256sum "$F"
+          M=$(find /tmp/art -name team_model_metrics.json | head -1)
+          cp "$M" /tmp/team_model_card.json
+          gh release view "pad-model-v$V" >/dev/null 2>&1 || gh release create "pad-model-v$V" --title "Team PAD model v$V" \
+            --notes "MiniFASNetV2 fine-tuned on CelebA-Spoof (run ${{ inputs.release_run }}). Results: Group Project/docs/training/team-model-results.md"
+          gh release upload "pad-model-v$V" "$F" /tmp/team_model_card.json --clobber
+
+  team-model:
+    if: github.event_name != 'workflow_dispatch' || inputs.release_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    defaults:
+      run:
+        working-directory: Group Project
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install
+        run: |
+          pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q onnx==1.17.0 onnxruntime==1.20.1 opencv-python-headless==4.10.0.84 scikit-image==0.24.0 \
+            scikit-learn==1.5.2 pandas==2.2.3 pyarrow==18.1.0 huggingface_hub==0.26.5 matplotlib==3.9.3 \
+            pyyaml==6.0.2 numpy==1.26.4
+          nproc; free -g; df -h . | tail -1
+      - name: Settings (smoke run on pull requests)
+        run: |
+          python - <<'PY'
+          import os, yaml
+          cfg = yaml.safe_load(open("configs/team_model.yaml"))
+          if os.environ["QUICK"] == "1":
+              cfg["data"].update(max_train_per_class=600, max_val_per_class=300, max_test=1500)
+              cfg["train"]["epochs"] = 1
+              cfg["baseline_lbp"]["max_train_per_class"] = 300
+              cfg["eval"]["full_images"]["test_shards"] = 1
+          e = int("${{ inputs.epochs || 0 }}")
+          if e:
+              cfg["train"]["epochs"] = e
+          yaml.safe_dump(cfg, open("/tmp/team.yaml", "w"), sort_keys=False)
+          print(yaml.safe_dump(cfg, sort_keys=False))
+          PY
+      - name: Pre-trained weights and the Pi's detector / baseline models
+        run: |
+          git clone -q --depth 1 https://github.com/minivision-ai/Silent-Face-Anti-Spoofing.git /tmp/sf
+          python -m src.edge.fetch_models || true
+          ls -la models /tmp/sf/resources/anti_spoof_models
+      - name: Data (CelebA-Spoof crops + labels)
+        run: python -m src.training.data --work /tmp/work --config /tmp/team.yaml
+      - name: Fine-tune the team model
+        run: python -m src.training.train_team --work /tmp/work --config /tmp/team.yaml --threads $(nproc) --init /tmp/sf/resources/anti_spoof_models/2.7_80x80_MiniFASNetV2.pth
+      - name: LBP + SVM baseline
+        run: python -m src.training.lbp_svm --work /tmp/work --config /tmp/team.yaml
+      - name: Whole photos through the Pi pipeline
+        run: python -m src.training.full_images --work /tmp/work --config /tmp/team.yaml
+      - name: Report
+        run: python -m src.training.report --work /tmp/work --config /tmp/team.yaml --out docs/training --run "${{ github.run_number }} (${{ github.event_name }}, ${{ github.sha }})" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: team-model-${{ github.run_number }}
+          path: |
+            /tmp/work/model/*.onnx
+            /tmp/work/model/*.json
+            Group Project/docs/training/
+          retention-days: 30
+      - name: Commit the results
+        if: env.QUICK == '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/training
+          git diff --cached --quiet || git commit -m "chore(team-model): results of run ${{ github.run_number }} [skip ci]"
+          git push
+      - name: Release for the Pi
+        if: inputs.release && env.QUICK == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(python -c "import yaml; print(yaml.safe_load(open('configs/team_model.yaml'))['version'])")
+          F=$(ls /tmp/work/model/*.onnx)
+          cp docs/training/team_model_metrics.json /tmp/work/model/team_model_card.json
+          gh release view "pad-model-v$V" >/dev/null 2>&1 || gh release create "pad-model-v$V" --title "Team PAD model v$V" \
+            --notes "MiniFASNetV2 fine-tuned on CelebA-Spoof (run ${{ github.run_number }}). Results: Group Project/docs/training/team-model-results.md"
+          gh release upload "pad-model-v$V" "$F" /tmp/work/model/team_model_card.json --clobber

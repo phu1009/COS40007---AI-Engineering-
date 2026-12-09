@@ -53,3 +53,5 @@ tests/               Automated tests
 - Liveness evaluation on the Pi (APCER / BPCER, thresholds, active challenge): `docs/edge/evaluation.md`
 - Web login + backend (password, Pi face check, signed-result verification, one-time-code fallback): `docs/backend/web-login.md`
 - Retraining & monitoring pipeline (Group Task 3): `docs/mlops/README.md`, dashboard `monitoring/reports/monitoring_dashboard.html`
+- Team PAD model on CelebA-Spoof vs the pre-trained MiniFASNetV2 and LBP + SVM: `docs/training/README.md`, results `docs/training/team-model-results.md`
+- Privacy impact assessment: `docs/privacy/privacy-impact-assessment.md`

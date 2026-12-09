@@ -19,8 +19,15 @@ def test_overrides_parse_yaml_values_and_leave_original_untouched():
 def test_model_selection_by_enabled_flag():
     names = lambda cfg: [f["path"].split("/")[-1] for f in active_model_files(cfg["model"])]  # noqa: E731
     assert names(load_config()) == ["minifasnet_v2_2.7_80x80.onnx"]  # Pi 3 default: V2 only
-    assert len(names(apply_overrides(load_config(), models="all"))) == 2
+    assert len(names(apply_overrides(load_config(), models="all"))) == 3
     assert names(apply_overrides(load_config(), models="v1se")) == ["minifasnet_v1se_4.0_80x80.onnx"]
+    assert names(apply_overrides(load_config(), models="v2")) == ["minifasnet_v2_2.7_80x80.onnx"]  # not the team model
+    team = apply_overrides(load_config(), models="team")
+    assert names(team) == ["team_minifasnet_v2_1.5_80x80.onnx"] and team["model"]["files"][2]["crop_scale"] == 1.5
+    assert team["decision"]["threshold"] == 0.934  # its own validation threshold ...
+    forced = apply_overrides(load_config(), ["decision.threshold=0.8"], models="team")
+    assert forced["decision"]["threshold"] == 0.8  # ... unless set explicitly
+    assert apply_overrides(load_config(), models="v2")["decision"]["threshold"] == load_config()["decision"]["threshold"]
     for f in load_config()["model"]["files"]:  # disabled models are still downloaded and checked
         assert len(f["sha256"]) == 64
 

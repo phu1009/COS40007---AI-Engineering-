@@ -20,3 +20,5 @@ mlruns/
 /userdata/
 # official logo: copied to the Pi only (registered trademark, public repo)
 src/edge/web/static/brand/logo.*
+# team-model work folder (CelebA-Spoof crops, checkpoints)
+/work/

@@ -65,6 +65,21 @@ def load(paths):
     return kept, len(attempts) - len(kept)
 
 
+def pad_model_of(rec, default="minifasnet_v2_2.7_80x80.onnx"):
+    """The PAD model file(s) an attempt used ('+'-joined); records made before collect saved it used V2."""
+    return "+".join(rec.get("pad_models") or [default])
+
+
+def only_model(records, name, config=None):
+    """Attempts made with one PAD model, given by its short name in pad_config.yaml (v2, v1se, team)."""
+    from .settings import load_config
+
+    files = {f.get("name"): f["path"].split("/")[-1] for f in (config or load_config())["model"]["files"]}
+    if name not in files:
+        raise SystemExit(f"unknown model '{name}' (known: {', '.join(k for k in files if k)})")
+    return [r for r in records if pad_model_of(r) == files[name]]
+
+
 # --- statistics --------------------------------------------------------------------------------
 def wilson(k, n, z=1.96):
     """95 % Wilson score interval of k errors in n trials, as (low, high); (0, 1) when n = 0."""
@@ -230,14 +245,14 @@ def mode_name(on):
 def report(records, discarded=0, target=0.05, test=None):
     """Markdown report; `test` = separate attempts to report on after choosing the threshold."""
     lines = ["# Liveness evaluation report", ""]
-    versions = Counter((r.get("model_version"), r.get("config_version"), r.get("device_id")) for r in records)
+    versions = Counter((pad_model_of(r), r.get("config_version"), r.get("device_id")) for r in records)
     subjects = sorted({r["subject"] for r in records})
     lines += [f"Attempts: **{len(records)}** from {len(subjects)} subject(s) ({', '.join(subjects)}), "
               f"{discarded} discarded by the operator. Sessions: {len({r['session'] for r in records})}.", ""]
     for (model, config, device), n in versions.items():
-        lines.append(f"- {n} attempts: model `{model}`, config v{config}, device `{device}`")
+        lines.append(f"- {n} attempts: PAD model `{model}`, config v{config}, device `{device}`")
     if len(versions) > 1:
-        lines.append("- **Mixed model / config / device versions** - compare like with like.")
+        lines.append("- **Mixed model / config / device versions** - compare like with like (`--model v2` / `--model team`).")
     lines.append("")
     count = Counter((r["label"] if r["label"] == BONA_FIDE else r["pai"], bool(r.get("challenge_enabled")))
                     for r in records)
@@ -351,14 +366,19 @@ def main(argv=None):
     ap.add_argument("files", nargs="+", help="logs/eval/*.jsonl from src.edge.collect")
     ap.add_argument("--test", nargs="*", default=None, help="separate attempts to report on at the chosen threshold")
     ap.add_argument("--target-bpcer", type=float, default=0.05)
+    ap.add_argument("--model", default=None, help="only attempts made with this PAD model (v2, v1se, team)")
     ap.add_argument("--md", default=None, help="also write the report to this Markdown file")
     ap.add_argument("--csv", default=None, help="write the threshold sweep (0.01 steps) for plotting")
     args = ap.parse_args(argv)
     records, discarded = load(args.files)
+    if args.model:
+        records = only_model(records, args.model)
     if not records:
         print("no attempts in these files - record some with python -m src.edge.collect")
         return 1
     test = load(args.test)[0] if args.test else None
+    if test is not None and args.model:
+        test = only_model(test, args.model)
     text = report(records, discarded, args.target_bpcer, test)
     print(text)
     if args.md:

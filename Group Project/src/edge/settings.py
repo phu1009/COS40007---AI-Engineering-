@@ -40,10 +40,17 @@ def apply_overrides(cfg, sets=(), models=None):
             node = node.setdefault(p, {})
         node[parts[-1]] = yaml.safe_load(value)
     if models:
-        if models != "all" and not any(models in f["path"] for f in cfg["model"]["files"]):
-            raise ValueError(f"no model file matches '{models}'")
+        def match(f):  # a model's short name (v2, v1se, team) or, without one, part of its file name
+            return models == f["name"] if f.get("name") else models in f["path"]
+
+        if models != "all" and not any(match(f) for f in cfg["model"]["files"]):
+            raise ValueError(f"no model matches '{models}'")
         for f in cfg["model"]["files"]:
-            f["enabled"] = models == "all" or models in f["path"]
+            f["enabled"] = models == "all" or match(f)
+        chosen = [f for f in cfg["model"]["files"] if f["enabled"]]
+        own = not any(item.startswith("decision.threshold=") for item in sets or ())
+        if own and len(chosen) == 1 and "threshold" in chosen[0]:  # a model with its own validated threshold
+            cfg["decision"]["threshold"] = float(chosen[0]["threshold"])
     cfg["_overrides"] = list(sets or ()) + ([f"models={models}"] if models else [])
     return cfg
 
@@ -52,4 +59,4 @@ def add_override_args(parser):
     parser.add_argument("--set", action="append", default=[], metavar="SECTION.KEY=VALUE",
                         help="override a config value for this run, e.g. runtime.onnx_threads=2")
     parser.add_argument("--models", default=None, metavar="TEXT",
-                        help="use only the PAD models whose file name contains TEXT (v2, v1se) or 'all'")
+                        help="use only this PAD model (v2, v1se, team) or 'all'")
