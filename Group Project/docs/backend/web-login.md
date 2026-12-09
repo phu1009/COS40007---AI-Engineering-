@@ -30,7 +30,8 @@ python -m src.backend.app                          # open http://asl-pi.local:80
 People then do everything on the page. `trust-device` prints the Pi's `key_id`; compare it with the key
 id the Pi prints when it starts (and in `selftest`) before answering `y`: from then on only results
 signed by that key are accepted. Administrators still have `python -m src.backend.admin list | audit |
-unlock USER | delete USER | add-user ... | sync-names`. `sync-names` sends each account's display name
+unlock USER | delete USER | rename OLD NEW | add-user ... | sync-names`. `rename` changes a user
+name and keeps the password, face, role and history (restart the backend afterwards). `sync-names` sends each account's display name
 to the Pi (`PATCH /users/<face id>`), e.g. for accounts created before names were sent. A face registered
 on the Pi's own Register tab has no web account until an administrator links it:
 `python -m src.backend.admin add-user NAME --face-id ID`. Settings are in `configs/backend_config.yaml`.

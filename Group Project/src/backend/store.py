@@ -89,6 +89,21 @@ class BackendStore:
         sets = ", ".join(f"{k} = ?" for k in fields)
         self._exec(f"UPDATE accounts SET {sets} WHERE username = ?", (*fields.values(), username))
 
+    def rename_account(self, old, new):
+        """Change the user name; the audit trail follows the account. False if old is missing or new is taken."""
+        with self.lock:
+            try:
+                cur = self.db.execute("UPDATE accounts SET username = ? WHERE username = ?", (new, old))
+                if cur.rowcount == 0:
+                    self.db.rollback()
+                    return False
+                self.db.execute("UPDATE audit SET username = ? WHERE username = ?", (new, old))
+                self.db.commit()
+                return True
+            except sqlite3.IntegrityError:
+                self.db.rollback()
+                return False
+
     def delete_account(self, username):
         return self._exec("DELETE FROM accounts WHERE username = ?", (username,)).rowcount > 0
 
