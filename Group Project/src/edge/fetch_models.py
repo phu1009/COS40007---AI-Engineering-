@@ -3,7 +3,8 @@
     python -m src.edge.fetch_models
 
 Weights are not committed to git (see .gitignore); they are attached to a GitHub Release of this
-repo (tag `pad-model-v<model.version>`). Set MODELS_BASE_URL to use another location.
+repo (tag `pad-model-v<model.version>`, or the file's own `release` tag). Set MODELS_BASE_URL to use
+another location.
 """
 
 import hashlib
@@ -45,7 +46,8 @@ def main():
         if dest.is_file() and sha256_bytes(dest.read_bytes()) == f["sha256"]:
             print(f"[ OK ] {dest.name} already present")
             continue
-        urls = [f"{base}/{dest.name}"] + FALLBACK.get(dest.name, [])
+        own = f"{REPO}/releases/download/{f['release']}" if f.get("release") else base  # e.g. the team model
+        urls = [f"{own}/{dest.name}"] + FALLBACK.get(dest.name, [])
         for url in urls:
             try:
                 data = download(url)
