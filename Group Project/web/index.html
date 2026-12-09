@@ -155,6 +155,18 @@ main[data-step=home] .cam,main[data-step=home] .signin{display:none}
 main[data-step=home] .wrap{display:block}
 body[data-step=home] .wrap{max-width:1760px}  /* header, overview and footer share the full-width grid */
 footer{margin-top:auto}
+/* the Pi's figures, as on its own page (port 8000); refreshed every 2 s while the page is open */
+.device{background:var(--light)}
+.device .wrap{padding-top:18px;padding-bottom:18px}
+.device h2{margin:0;font:500 18px/1.2 var(--head)}
+.device dl{display:flex;flex-wrap:wrap;gap:10px 32px;margin:10px 0 0}
+.device div{font-size:14px}
+.device dt{color:var(--charcoal)}
+.device dd{margin:0;font:500 16px/1.3 var(--head);font-variant-numeric:tabular-nums}
+.device .warn dd{color:var(--retry)}
+.device .bad dd{color:var(--red-ink)}
+body[data-step=home] .device{display:none}
+.setup .check{margin-top:10px}
 .legal{background:var(--black);color:#D6D4D5;font-size:13px}
 .legal .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;padding-top:14px;padding-bottom:14px}
 .legal b{color:var(--white);font-weight:600}
@@ -289,6 +301,14 @@ footer{margin-top:auto}
           <p class="note" id="faceInfo">Loading…</p>
           <div class="thumbs" id="myPhotos"></div>
           <button class="btn alt" id="bMyPhotos" type="button" hidden>Delete my photos</button>
+          <form class="setup" id="fSetup" hidden>
+            <label class="check"><input type="checkbox" id="sConsent" required>
+              <span>I agree that the Raspberry Pi keeps an encrypted template of my face, made from a live camera
+              check, to sign me in. I can delete it with my account at any time.</span></label>
+            <label class="check"><input type="checkbox" id="sPhoto">
+              <span><b>Optional:</b> also keep one small encrypted photo per sample.</span></label>
+            <button class="btn">Register my face</button>
+          </form>
         </div>
         <form class="card" id="fPass">
           <h3>Change password</h3>
@@ -310,6 +330,10 @@ footer{margin-top:auto}
     </section>
   </div>
 </main>
+
+<section class="device" aria-label="This device">
+  <div class="wrap"><h2>This device</h2><dl id="device"><div><dt>Raspberry Pi</dt><dd>Connecting…</dd></div></dl></div>
+</section>
 
 <footer>
   <div class="legal">
@@ -354,25 +378,49 @@ function camera(on, url) {
   if (on && img.dataset.src !== url) { img.dataset.src = url; img.src = url; }
   if (!on && img.dataset.src) { img.removeAttribute('src'); delete img.dataset.src; }
   img.hidden = !on; $('placeholder').style.display = on ? 'none' : ''; $('liveTag').hidden = !on;
+  if ($('veil').dataset.lock) return;  // the lockout countdown keeps the window
   if (!on && document.body.dataset.step !== 'home') veil(live && !live.reachable ? 'Camera not reachable'
     : live && !live.view ? 'Camera view is off on this device' : '', live && !live.reachable
     ? 'The Raspberry Pi does not answer. Check that it is on and on this network.'
     : live && !live.view ? 'Privacy mode: the camera turns on only during the face check, and no image is shown.' : '');
-  else if (on && !$('veil').dataset.lock) veil('');
+  else if (on) veil('');
 }
 function veil(title, text, clock) {
   $('veil').hidden = !title; $('veilTitle').textContent = title || ''; $('veilText').textContent = text || '';
   $('veilClock').textContent = clock || '';
 }
-async function findCamera() {
-  const r = await api('/api/camera');
-  live = r.status === 200 ? r.data : {reachable: false, view: false};
-  camera(document.body.dataset.step !== 'home');
-  if (document.body.dataset.step === 'password') tab($('tCreate').getAttribute('aria-selected') === 'true', true);
-  if (!live.reachable || !live.view) setTimeout(() => { if (document.body.dataset.step !== 'home') findCamera(); }, 5000);
+function renderDevice(d) {
+  if (!live.reachable || !d) { $('device').innerHTML = '<div class="bad"><dt>Raspberry Pi</dt><dd>Not reachable</dd></div>'; return; }
+  const thr = d.throttled, power = thr == null ? '–' : thr === '0x0' ? 'OK' : `Warning ${thr}`;
+  const rows = [
+    ['Frame rate', `${fmt(d.fps, 1)} fps`], ['Face detection', `${fmt(d.detect_ms, 0)} ms`],
+    ['Liveness model', `${fmt(d.pad_ms, 0)} ms`], ['CPU', d.cpu_temp_c == null ? '–' : `${fmt(d.cpu_temp_c, 0)} °C`],
+    ['Power', power, thr && thr !== '0x0' ? 'warn' : ''], ['Camera', d.camera_error ? 'Error' : d.camera_on ? 'On' : 'Off', d.camera_error ? 'bad' : ''],
+    ['Mode', d.view_mode === 'camera' ? 'Camera view' : 'Privacy'], ['Challenge', d.challenge_enabled ? 'On' : 'Off'],
+    ['Liveness', esc(d.model_version)], ['Recognition', d.recognition ? esc(d.recognition_model) : 'Off'],
+    ['Config', `v${esc(d.config_version)}`],
+    ['Device', esc(d.device_id || 'not trusted'), d.trusted ? '' : 'bad'], ['Signing key', d.trusted ? 'Pinned' : 'Not pinned', d.trusted ? '' : 'bad'],
+  ];
+  $('device').innerHTML = rows.map(([k, v, c]) => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 }
-$('cam').onerror = () => { if ($('cam').dataset.src) { camera(false); setTimeout(findCamera, 3000); } };
-document.addEventListener('visibilitychange', () => camera(document.body.dataset.step !== 'home'));
+let devTimer = null;
+async function findCamera() {  // the live view and the device figures; again every 2 s while the page shows them
+  clearTimeout(devTimer);
+  const home = document.body.dataset.step === 'home';
+  if (!home && !document.hidden) {
+    const r = await api('/api/camera');
+    const before = live;
+    live = r.status === 200 ? r.data : {reachable: false, view: false};
+    renderDevice(live.device);
+    if (!before || before.stream_url !== live.stream_url || before.reachable !== live.reachable) {
+      camera(document.body.dataset.step !== 'home');
+      if (document.body.dataset.step === 'password') tab($('tCreate').getAttribute('aria-selected') === 'true', true);
+    }
+  }
+  devTimer = setTimeout(findCamera, 2000);
+}
+$('cam').onerror = () => { if ($('cam').dataset.src) { live = null; camera(false); } };  // findCamera re-opens it
+document.addEventListener('visibilitychange', () => { camera(document.body.dataset.step !== 'home'); if (!document.hidden) findCamera(); });
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function countdown(seconds) {  // the device locked the face check: wait, then the person may start again
   clearInterval(tick);
@@ -534,8 +582,12 @@ $('fCreate').onsubmit = async e => {
 };
 async function loadMyFace(has) {
   $('myPhotos').innerHTML = ''; $('bMyPhotos').hidden = true;
-  if (!has) { $('faceInfo').textContent = 'No face is registered for this account.'; return; }
+  $('fSetup').hidden = true;
+  if (!has) { $('faceInfo').textContent = 'No face is registered for this account yet, so you sign in with a one-time code. Register your face to sign in with it.';
+    $('fSetup').hidden = false; return; }
   const r = await api('/api/me/face');
+  if (r.status === 404) { $('faceInfo').textContent = 'Your face is no longer on the Raspberry Pi. Register it again to sign in with it.';
+    $('fSetup').hidden = false; return; }
   if (r.status !== 200 || !r.data.face) { $('faceInfo').textContent = r.data.message || 'The device did not answer.'; return; }
   const f = r.data.face, photos = f.samples.filter(x => x.photo).length;
   $('faceInfo').textContent = `${f.samples.length} face sample${f.samples.length === 1 ? '' : 's'} on the Raspberry Pi, stored as ` +
@@ -545,6 +597,11 @@ async function loadMyFace(has) {
     : '<div class="nophoto">template only</div>'}<figcaption>${new Date(x.created_at).toLocaleDateString()}</figcaption></figure>`).join('');
   $('bMyPhotos').hidden = !photos;
 }
+$('fSetup').onsubmit = async e => {
+  e.preventDefault();
+  const r = await api('/api/account/face/setup', {consent: $('sConsent').checked, keep_photo: $('sPhoto').checked});
+  r.status === 200 ? render(r.data) : acctMsg(r.data.message);
+};
 $('bMyPhotos').onclick = async () => {
   const r = await api('/api/account/photos/delete', {}); acctMsg(r.data.message, r.status === 200); loadMyFace(true);
 };

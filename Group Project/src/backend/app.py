@@ -17,17 +17,19 @@ API (JSON; POST needs the header X-Requested-With: asl, so other sites cannot po
     POST /api/login/<id>/otp/verify {"code"}
     GET  /api/me                   {"signed_in": false} or the user, how they signed in, recent activity
     POST /api/account/face         add a face sample (signed in)
+    POST /api/account/face/setup   {"consent": true, "keep_photo"}: register a face for an account without one
     POST /api/account/password     {"current", "new"}
     POST /api/account/delete       {"password"}: deletes the face data on the Pi, then the account
     GET  /api/me/face              own samples on the Pi, with photos if they were kept
     POST /api/account/photos/delete  withdraw the photo consent: the Pi deletes the photos
     POST /api/logout
-    GET  /api/camera                 the Pi's live view for the sign-in page (camera view mode only)
+    GET  /api/camera                 the Pi's live view (camera view mode only) and device figures for the page
 
 Administration (/admin; accounts with role "admin", see `admin set-role`):
     GET  /api/admin/overview | /api/admin/account/<user> | /api/admin/face/<face id>
     POST /api/admin/account/<user>/unlock | role {"role"} | password {"password"} | delete
-    POST /api/admin/face/<face id>/link {"username", "password", "display_name"} | delete | photos/delete | unlock
+    POST /api/admin/face/<face id>/link {"username", "password", "display_name"} | attach {"username"}
+         | delete | photos/delete | unlock
     POST /api/admin/face/<face id>/sample/<template id>/delete
 The session cookie is HttpOnly, SameSite=Strict, random and kept only in memory.
 """
@@ -160,6 +162,8 @@ def make_handler(svc, pi_origin, logo):
                 return self._json(*self._admin_post(parts, body))
             if path == "/api/account/face":
                 return self._login_reply(*svc.add_face(self._token()))
+            if path == "/api/account/face/setup":
+                return self._login_reply(*svc.setup_face(self._token(), body.get("consent"), body.get("keep_photo")))
             if path == "/api/account/password":
                 return self._json(*svc.change_password(self._token(), body.get("current"), body.get("new")))
             if path == "/api/account/delete":
@@ -201,6 +205,8 @@ def make_handler(svc, pi_origin, logo):
                     return console.delete_photos(tok, target)
                 if action == "unlock":
                     return console.unlock_face(tok, target)
+                if action == "attach":
+                    return console.attach_face(tok, target, body.get("username"))
                 if len(parts) == 7 and parts[4] == "sample" and parts[6] == "delete":
                     return console.delete_sample(tok, target, unquote(parts[5]))
             return 404, {"message": "unknown admin action"}

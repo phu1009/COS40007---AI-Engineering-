@@ -52,8 +52,10 @@ and the device (its Register and People tabs come back with `--local-admin`, for
   checks in a row; `admin_unlocked_face` in the audit log), make administrator / user, set a temporary
   password, delete one sample, delete the photos (templates stay), delete the account with its face data.
   Not on yourself.
-- **Faces without an account** (registered on the Pi directly): see their samples, create an account for
-  the face (user name + temporary password), or delete the face from the device.
+- **Faces without an account** (registered on the Pi directly): see their samples, give the face to an
+  existing account that has none on the device (e.g. the first administrator, made with `add-user` and no
+  face; `admin_attached_face`), create an account for the face (user name + temporary password), or delete
+  the face from the device.
 - **Audit log:** every sign-in step and every administrator action (`admin_*`, with who did it). Opening a
   person's face samples is logged too (`admin_viewed_face`), because photos are personal data.
 
@@ -99,7 +101,10 @@ phones).
   only if it matches the person's existing face (`IDENTITY_MISMATCH` otherwise), up to 5 samples.
 - **Change password** – needs the current password.
 - **Your face data** – the number of samples and, if kept, their photos; *Delete my photos* withdraws the
-  photo consent.
+  photo consent. An account without a face on the device (made by an administrator, or its face was
+  deleted on the Pi) signs in with the one-time code and gets *Register my face* here: consent, then the
+  same live registration as *Create account* under a new face id; the account uses it once the signed
+  `ENROLLED` result verifies.
 - **Delete account** – needs the password; the name, face templates, photos and consent record are deleted
   on the Pi first (`DELETE /users/<face id>`), then the account. If the Pi cannot be reached nothing is deleted,
   so no face data is left behind without an account.
@@ -117,6 +122,11 @@ phones).
    is marked "Live, not recorded", stops while the tab is hidden and after signing in (the Pi switches the
    camera off 30 s later), and shows the face box with its liveness score (`runtime.idle_score`). In privacy mode, or with the
    Pi offline, the window says so instead of staying black.
+
+   *This device:* a grey band under the camera shows the Pi's figures, as on its own page (frame rate,
+   face detection and liveness ms, CPU temperature, power / throttling, camera, mode, challenge, models,
+   config), plus the device id and whether its signing key is pinned. Refreshed every 2 s from
+   `GET /api/camera` while the page is open; hidden after signing in.
 3. **Verify** – the Pi's result is trusted only if all of these hold (`src/backend/security.py`):
    it comes from the pinned device and its Ed25519 signature verifies with the pinned key; it carries this
    login's `session_id` and `nonce`; the nonce is less than 120 s old and used for the first time; it is a
@@ -138,7 +148,9 @@ phones).
    its scores, and how many rejected checks are left before the lockout.
 5. **One-time code** – the fallback when the face check cannot run (accessibility, broken camera). A
    6-digit code, valid 5 min, 3 tries. *Prototype delivery:* the code is printed in the backend console
-   and written to `logs/backend/otp_outbox.log` instead of a text message or e-mail.
+   (the terminal running `python -m src.backend.app`, as `[otp] ... one-time code for phu: 123456`) and written to
+   `logs/backend/otp_outbox.log` (`tail -n 1 logs/backend/otp_outbox.log`) instead of a text message or
+   e-mail.
 6. **Audit** – every step (password, face started, face result with scores, sign-in method, rejected
    results, codes sent) is stored in `userdata/backend.db`; `admin audit` prints it and the signed-in page
    shows the person's recent activity. No images or templates reach the backend.
@@ -149,7 +161,7 @@ The signed-in page shows the method (password + face / one-time code), the liven
 with their thresholds, "Result signature: Verified" with the device key id, and the recent activity.
 The audit log (`python -m src.backend.admin audit`) records the rejected and failed attempts, for example
 three `SPOOF_SUSPECTED` results for a phone photo followed by `login_failed` with no code offered.
-`tests/test_backend.py` (42 tests) covers the device lockout (countdown, no fallback, administrator
+`tests/test_backend.py` (46 tests) covers faces for accounts without one (Register my face, admin link), the device lockout (countdown, no fallback, administrator
 unlock), the failure hints, the live view in camera / privacy mode, edited results (score, match, nonce, device), a replayed
 result, an expired nonce, clock skew, wrong passwords and lockout, the fallback rules, session expiry,
 registration (bad input, spoof, duplicate face, device offline, result for another face id), adding a

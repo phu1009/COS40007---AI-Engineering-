@@ -109,7 +109,7 @@ dl.kv dt{color:var(--charcoal)}dl.kv dd{margin:0;overflow-wrap:anywhere}
 .section{border-top:1px solid var(--light);padding-top:14px;margin-top:14px}
 .section h4{margin:0 0 10px;font:500 16px/1.2 var(--head)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.row input{flex:1;min-width:150px;padding:8px 10px;border:1px solid var(--line)}
+.row input,.row select{flex:1;min-width:150px;padding:8px 10px;border:1px solid var(--line)}
 .field{display:block;margin:0 0 10px}
 .field span{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
 .field input{width:100%;padding:8px 10px;border:1px solid var(--line)}
@@ -313,7 +313,8 @@ const EV = {signed_in: 'Signed in', password_failed: 'Wrong password', face_resu
   account_created: 'Account created', register_started: 'Registration started', register_failed: 'Registration failed',
   result_rejected: 'Result rejected', otp_sent: 'One-time code sent', password_changed: 'Password changed',
   account_deleted: 'Account deleted', face_added: 'Face sample added', photos_deleted: 'Photos deleted by the owner',
-  admin_viewed_face: 'Admin viewed face samples', admin_unlocked: 'Admin unlocked', admin_unlocked_face: 'Admin unlocked face check', admin_role: 'Admin changed role',
+  admin_viewed_face: 'Admin viewed face samples', admin_unlocked: 'Admin unlocked', admin_unlocked_face: 'Admin unlocked face check', admin_attached_face: 'Admin linked a face to the account',
+  face_registered: 'Face registered', face_setup_started: 'Face registration started', admin_role: 'Admin changed role',
   admin_password_reset: 'Admin reset password', admin_deleted_account: 'Admin deleted account',
   admin_deleted_sample: 'Admin deleted a sample', admin_deleted_photos: 'Admin deleted photos',
   admin_deleted_face: 'Admin deleted a face', admin_linked_face: 'Admin created account for a face',
@@ -414,6 +415,11 @@ async function showFace(id) {
     ${f && f.lock && f.lock.locked_for_s > 0 ? '<div class="row"><button class="btn small" id="dFaceUnlock" type="button">Unlock face check</button></div>' : ''}
     <div class="section"><h4>Face samples</h4>${samplesHtml(f, id)}
       ${photos ? '<button class="btn small danger" id="dPhotos" type="button">Delete photos (keep templates)</button>' : ''}</div>
+    ${(() => { const free = O.accounts.filter(a => !a.face_user_id || a.face_missing);
+      return free.length ? `<form class="section" id="fAttach"><h4>Give this face to an existing account</h4>
+        <p class="none" style="font-size:13px">Accounts without a face on the device.</p>
+        <div class="row"><select id="aUser" aria-label="Account">${free.map(a => `<option value="${esc(a.username)}">${esc(a.display_name || a.username)} (${esc(a.username)})</option>`).join('')}</select>
+        <button class="btn small red">Link face</button></div></form>` : ''; })()}
     <form class="section" id="fLink"><h4>Create an account for this face</h4>
       <label class="field"><span>User name</span><input id="lUser" autocapitalize="none" spellcheck="false" required></label>
       <label class="field"><span>Display name</span><input id="lName" value="${esc(f0.display_name)}" maxlength="64"></label>
@@ -426,6 +432,9 @@ async function showFace(id) {
     const r2 = await api(`/api/admin/face/${fid}/unlock`, {}); say(r2.data.message, r2.status === 200); load(true); };
   if ($('dPhotos')) armed($('dPhotos'), 'Click again to delete the photos', async () => {
     const r2 = await api(`/api/admin/face/${fid}/photos/delete`, {}); say(r2.data.message, r2.status === 200); load(true); });
+  if ($('fAttach')) $('fAttach').onsubmit = async e => { e.preventDefault(); const who = $('aUser').value;
+    const r2 = await api(`/api/admin/face/${fid}/attach`, {username: who});
+    say(r2.data.message, r2.status === 200); if (r2.status === 200) sel = {kind: 'account', id: who}; load(true); };
   $('fLink').onsubmit = async e => { e.preventDefault();
     const r2 = await api(`/api/admin/face/${fid}/link`, {username: $('lUser').value, display_name: $('lName').value, password: $('lPw').value});
     say(r2.data.message, r2.status === 200); if (r2.status === 200) { sel = {kind: 'account', id: $('lUser').value.trim().toLowerCase()}; } load(true); };
