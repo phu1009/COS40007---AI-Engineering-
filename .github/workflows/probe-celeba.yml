@@ -12,20 +12,33 @@ jobs:
     steps:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
-      - run: pip install -q huggingface_hub pyarrow requests pillow
-      - name: Probe 3 (zip layouts)
+      - run: pip install -q huggingface_hub pyarrow requests pillow pandas
+      - name: Probe 4 (labels)
+        shell: bash
         run: |
-          set -x
-          df -h / | tail -1
           B=https://huggingface.co/datasets/khanhduong/CelebA-Spoof-Silent_FAS/resolve/main
-          curl -sL $B/CelebA_Spoof_Valid.zip.001 -o v.zip; ls -la v.zip
-          unzip -l v.zip | head -30; unzip -l v.zip | tail -3
-          unzip -Z1 v.zip | awk -F/ '{print $1"/"$2"/"$3}' | sort | uniq -c | sort -rn | head -40
-          unzip -Z1 v.zip | grep -iv '\.\(jpg\|png\)$' | head -40
-          rm v.zip
           curl -sL $B/CelebA_Spoof_crop.zip.001 -o c1; curl -sL $B/CelebA_Spoof_crop.zip.002 -o c2; cat c1 c2 > c.zip; rm c1 c2
-          unzip -l c.zip | head -30; unzip -l c.zip | tail -3
-          unzip -Z1 c.zip | awk -F/ '{print $1"/"$2"/"$3"/"$4}' | sort | uniq -c | sort -rn | head -60
-          unzip -Z1 c.zip | grep -iv '\.\(jpg\|png\)$' | head -40
-          rm c.zip
-          curl -sL https://huggingface.co/datasets/namkuner/CelebA-Spoof-Dataset/resolve/main/onstart.sh
+          unzip -q c.zip 'CelebA_Spoof_crop/data_1.5_128/label.csv' 'CelebA_Spoof_crop/data_1.5_128/train/train_target.csv' -d lab
+          rm c.zip; ls -la lab/CelebA_Spoof_crop/data_1.5_128 lab/CelebA_Spoof_crop/data_1.5_128/train
+          head -5 lab/CelebA_Spoof_crop/data_1.5_128/label.csv; head -5 lab/CelebA_Spoof_crop/data_1.5_128/train/train_target.csv
+          python - <<'PY'
+          import pandas as pd, pyarrow.parquet as pq, io, collections
+          from huggingface_hub import HfApi, hf_hub_download
+          from PIL import Image
+          L = pd.read_csv("lab/CelebA_Spoof_crop/data_1.5_128/label.csv")
+          print(L.shape); print(L.columns.tolist()); print(L.head(3).T)
+          for c in L.columns:
+              if L[c].nunique() < 30:
+                  print("VC", c, L[c].value_counts().to_dict())
+          api = HfApi(); repo = "Ar4ikov/celebA_spoof"
+          names = sorted(f.path for f in api.list_repo_tree(repo, repo_type="dataset", path_in_repo="data"))
+          for want in ("test-00064", "valid-00008"):
+              f = hf_hub_download(repo, [n for n in names if want in n][0], repo_type="dataset")
+              t = pq.read_table(f).to_pandas()
+              t["id"] = t["Filepath"].map(lambda x: x["path"])
+              print(want, len(t), t["id"].head(5).tolist())
+              for _, r in t.head(4).iterrows():
+                  im = Image.open(io.BytesIO(r["Filepath"]["bytes"])); print("BBOX", r["id"], im.size, list(r["Bbox"]), r["Class"])
+              key = [c for c in L.columns if L[c].astype(str).str.contains(r"\d+\.(png|jpg)", regex=True).any()]
+              print("KEYCOLS", key)
+          PY
