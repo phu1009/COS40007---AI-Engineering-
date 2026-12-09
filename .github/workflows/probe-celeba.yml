@@ -1,0 +1,43 @@
+# Temporary: inspect the CelebA-Spoof copies on Hugging Face (schema, splits, sizes). Deleted after use.
+name: Probe CelebA-Spoof on Hugging Face
+on:
+  push:
+    branches: [ probe/celeba-spoof ]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q huggingface_hub pyarrow requests
+      - name: Probe
+        shell: python
+        run: |
+          import json, requests
+          from huggingface_hub import HfApi, hf_hub_download
+          api = HfApi()
+          for d in api.list_datasets(search="spoof", limit=60):
+              print("DS", d.id, d.downloads, d.likes, getattr(d, "tags", [])[:6])
+          repo = "Ar4ikov/celebA_spoof"
+          files = api.list_repo_tree(repo, repo_type="dataset", recursive=True)
+          tot = {}
+          for f in files:
+              if hasattr(f, "size") and f.size:
+                  split = f.path.split("/")[-1].split("-")[0]
+                  tot.setdefault(split, [0, 0]); tot[split][0] += 1; tot[split][1] += f.size
+          print("SPLITS", {k: (n, round(b / 1e9, 2)) for k, (n, b) in tot.items()})
+          print(open(hf_hub_download(repo, "README.md", repo_type="dataset")).read())
+          for ep in ("info", "splits", "first-rows"):
+              q = {"dataset": repo, "config": "default", "split": "test"} if ep == "first-rows" else {"dataset": repo}
+              r = requests.get(f"https://datasets-server.huggingface.co/{ep}", params=q, timeout=60)
+              t = r.text
+              if ep == "first-rows":
+                  j = r.json()
+                  print("FEATURES", json.dumps(j.get("features"), indent=1)[:4000])
+                  for row in j.get("rows", [])[:5]:
+                      print("ROW", {k: (v if not isinstance(v, dict) else list(v)[:3]) for k, v in row["row"].items()})
+              else:
+                  print(ep.upper(), t[:3000])
