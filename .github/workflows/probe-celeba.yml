@@ -12,32 +12,33 @@ jobs:
     steps:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
-      - run: pip install -q huggingface_hub pyarrow requests
-      - name: Probe
+      - run: pip install -q huggingface_hub pyarrow requests pillow
+      - name: Probe 2
         shell: python
         run: |
-          import json, requests
+          import json, requests, io, collections
+          import pyarrow.parquet as pq
           from huggingface_hub import HfApi, hf_hub_download
           api = HfApi()
-          for d in api.list_datasets(search="spoof", limit=60):
-              print("DS", d.id, d.downloads, d.likes, getattr(d, "tags", [])[:6])
+          for repo in ["nguyenkhoa/celeba-spoof-for-face-antispoofing-test", "khanhduong/CelebA-Spoof-Silent_FAS",
+                       "namkuner/CelebA-Spoof-Dataset", "Camilotabares1/celebA_spoof_full_sample",
+                       "Camilotabares1/celebA_spoof_sample_split"]:
+              r = requests.get("https://datasets-server.huggingface.co/info", params={"dataset": repo}, timeout=60)
+              print("INFO2", repo, r.text[:1500])
+              try:
+                  files = list(api.list_repo_tree(repo, repo_type="dataset", recursive=True))
+                  print("FILES2", repo, len(files), [(f.path, getattr(f, "size", None)) for f in files[:15]])
+              except Exception as e:
+                  print("FILES2", repo, "error", e)
           repo = "Ar4ikov/celebA_spoof"
-          files = api.list_repo_tree(repo, repo_type="dataset", recursive=True)
-          tot = {}
-          for f in files:
-              if hasattr(f, "size") and f.size:
-                  split = f.path.split("/")[-1].split("-")[0]
-                  tot.setdefault(split, [0, 0]); tot[split][0] += 1; tot[split][1] += f.size
-          print("SPLITS", {k: (n, round(b / 1e9, 2)) for k, (n, b) in tot.items()})
-          print(open(hf_hub_download(repo, "README.md", repo_type="dataset")).read())
-          for ep in ("info", "splits", "first-rows"):
-              q = {"dataset": repo, "config": "default", "split": "test"} if ep == "first-rows" else {"dataset": repo}
-              r = requests.get(f"https://datasets-server.huggingface.co/{ep}", params=q, timeout=60)
-              t = r.text
-              if ep == "first-rows":
-                  j = r.json()
-                  print("FEATURES", json.dumps(j.get("features"), indent=1)[:4000])
-                  for row in j.get("rows", [])[:5]:
-                      print("ROW", {k: (v if not isinstance(v, dict) else list(v)[:3]) for k, v in row["row"].items()})
-              else:
-                  print(ep.upper(), t[:3000])
+          names = sorted(f.path for f in api.list_repo_tree(repo, repo_type="dataset", path_in_repo="data"))
+          small = [n for n in names if "test-00064" in n][0]
+          f = hf_hub_download(repo, small, repo_type="dataset")
+          t = pq.read_table(f)
+          print("ROWS", t.num_rows, t.schema)
+          paths = [x["path"] for x in t.column("Filepath").to_pylist()[:2000]]
+          print("PATHS", paths[:20], paths[-5:])
+          print("CLASSES", collections.Counter(t.column("Class").to_pylist()))
+          import PIL.Image as I
+          for x in t.column("Filepath").to_pylist()[:3]:
+              im = I.open(io.BytesIO(x["bytes"])); print("IMG", im.size, im.mode)
