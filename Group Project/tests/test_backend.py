@@ -652,3 +652,10 @@ def test_sign_in_page_gets_the_device_figures(env):
     svc, pi, *_ = env
     d = svc.camera()["device"]
     assert d["view_mode"] == "camera" and d["device_id"] == "asl-pi" and "fps" in d
+
+
+def test_web_links_prefer_hostname_then_ip():
+    from src.backend.app import web_links
+    assert web_links("0.0.0.0", 8080, hostname="asl-pi", ip="172.20.10.2") == [
+        "http://asl-pi.local:8080", "http://172.20.10.2:8080", "http://localhost:8080"]
+    assert web_links("127.0.0.1", 9000) == ["http://127.0.0.1:9000"]

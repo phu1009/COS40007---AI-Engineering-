@@ -1,7 +1,7 @@
 """Backend + web login page (Group Task 1: web login UI -> backend auth API -> Pi -> signed result).
 
     python -m src.backend.admin trust-device http://asl-pi.local:8000   # once: pin the Pi's public key
-    python -m src.backend.app                                           # then open http://localhost:8080
+    python -m src.backend.app                                           # then open the link it prints
 
 People create their account on the page itself (Create account: user name, password, consent, then the
 face on the Pi camera). `python -m src.backend.admin add-user` is still there for administrators.
@@ -37,6 +37,7 @@ The session cookie is HttpOnly, SameSite=Strict, random and kept only in memory.
 import argparse
 import json
 import os
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -218,6 +219,29 @@ def load(config):
     return yaml.safe_load(Path(config).read_text())
 
 
+def lan_ip():
+    """IPv4 address of the network interface used to reach other machines (no packet is sent)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))  # TEST-NET address: only picks the outgoing interface
+            ip = s.getsockname()[0]
+        return None if ip.startswith("127.") else ip
+    except OSError:
+        return None
+
+
+def web_links(host, port, hostname=None, ip=None):
+    """Links people can click, best first. localhost only works in a browser on this same machine."""
+    if host not in ("", "0.0.0.0", "::"):
+        return [f"http://{host}:{port}"]
+    name = (hostname if hostname is not None else socket.gethostname()).split(".")[0]
+    links = [f"http://{name}.local:{port}"] if name and name != "localhost" else []
+    ip = lan_ip() if ip is None else ip
+    if ip:
+        links.append(f"http://{ip}:{port}")
+    return links + [f"http://localhost:{port}"]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
@@ -242,7 +266,12 @@ def main(argv=None):
                  if p.suffix in STATIC_TYPES), None)
     origin = "{0.scheme}://{0.netloc}".format(urlparse(url))
     server = ThreadingHTTPServer((args.host, args.port), make_handler(svc, origin, logo))
-    print(f"[backend] web login on http://localhost:{args.port} (Pi: {url}); Ctrl+C to stop")
+    links = web_links(args.host, args.port)
+    print(f"[backend] web login: open {links[0]}")
+    for link in links[1:]:
+        note = " (only in a browser on this machine)" if "localhost" in link else ""
+        print(f"[backend]   or {link}{note}")
+    print(f"[backend] Pi edge service: {url}; Ctrl+C to stop")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
