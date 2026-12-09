@@ -598,8 +598,57 @@ def test_admin_unlocks_a_face_on_the_device(env):
 
 def test_sign_in_page_gets_the_live_view_only_in_camera_mode(env):
     svc, pi, *_ = env
-    assert svc.camera() == {"reachable": True, "view": True, "stream_url": pi.stream_url}
+    cam = svc.camera()
+    assert cam["reachable"] and cam["view"] and cam["stream_url"] == pi.stream_url
     pi.view_mode = "privacy"
     assert svc.camera()["stream_url"] is None
     pi.down = True
     assert svc.camera()["reachable"] is False
+
+
+# --- accounts without a face: register one when signed in, or an administrator links one ----------
+def test_account_without_face_registers_one_after_the_code(env):
+    svc, pi, store, clock, tmp = env
+    _, body = login(svc, "nofaceuser")
+    assert body["state"] == SV.OTP_OFFERED and "Register my face" in body["hint"]
+    lid = body["login_id"]
+    svc.send_otp(lid)
+    _, body = svc.verify_otp(lid, (tmp / CFG["otp"]["outbox"]).read_text().strip().split()[-1])
+    assert body["state"] == SV.SIGNED_IN
+    token = svc.logins[lid].session
+    assert svc.setup_face(token, consent=False)[0] == 400
+    status, body = svc.setup_face(token, consent=True, keep_photo=True)
+    assert status == 200 and pi.requests[-1]["mode"] == "new" and pi.requests[-1]["keep_photo"] is True
+    _, body = svc.poll(body["login_id"])
+    face = store.account("nofaceuser")["face_user_id"]
+    assert body["state"] == SV.SIGNED_IN and face and face.startswith("u-") and face in pi.users
+    assert svc.setup_face(token, consent=True)[0] == 409  # has a face now: add a sample instead
+    assert "face_registered" in {e["event"] for e in store.audit_log("nofaceuser")}
+
+
+def test_a_face_missing_on_the_device_can_be_registered_again(env):
+    svc, pi, store, *_ = env
+    token = signed_in(svc)
+    pi.add_face("s01", "Phu")
+    assert svc.setup_face(token, consent=True)[0] == 409  # the face is on the device
+    del pi.users["s01"]  # gone from the device (deleted on the Pi)
+    status, body = svc.setup_face(token, consent=True)
+    assert status == 200
+    svc.poll(body["login_id"])
+    assert store.account("phu")["face_user_id"] != "s01"
+
+
+def test_admin_links_a_pi_face_to_an_existing_account(env):
+    console, token, svc, pi, store = admin_env(env)
+    assert console.attach_face(token, "orphan1", "phu")[0] == 409  # phu has a face on the device
+    assert console.attach_face(token, "orphan1", "ghost")[0] == 404
+    assert console.attach_face(token, "s01", "nofaceuser")[0] == 409  # belongs to phu
+    status, _ = console.attach_face(token, "orphan1", "nofaceuser")
+    assert status == 200 and store.account("nofaceuser")["face_user_id"] == "orphan1"
+    assert "admin_attached_face" in {e["event"] for e in store.audit_log(None, 10)}
+
+
+def test_sign_in_page_gets_the_device_figures(env):
+    svc, pi, *_ = env
+    d = svc.camera()["device"]
+    assert d["view_mode"] == "camera" and d["device_id"] == "asl-pi" and "fps" in d

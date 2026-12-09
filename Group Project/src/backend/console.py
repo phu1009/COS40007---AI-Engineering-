@@ -242,6 +242,29 @@ class AdminConsole:
         self._audit(s, "admin_linked_face", username, face_user_id=face_id)
         return 200, {"message": f"Account {username} created for face {face_id}. Give them the password in person."}
 
+    def attach_face(self, token, face_id, username):
+        """Give an existing account a face that was registered on the Pi without an account - for an account
+        made without a face (e.g. the first administrator) or whose face is gone from the device."""
+        s, err = self.admin(token)
+        if err:
+            return err
+        acc = self.store.account((username or "").strip().lower())
+        if acc is None:
+            return 404, {"message": "No such account."}
+        if self._owner(face_id):
+            return 409, {"message": "This face already belongs to an account."}
+        faces, face_err = self._faces()
+        if face_err:
+            return 503, {"message": f"Cannot check the face: {face_err}"}
+        if face_id not in faces:
+            return 404, {"message": "No such face on the device."}
+        if acc["face_user_id"] and acc["face_user_id"] in faces:
+            return 409, {"message": f"{acc['username']} already has a face on the device."}
+        self.store.update_account(acc["username"], face_user_id=face_id)
+        self._pi(self.pi.rename_user, face_id, acc["display_name"] or acc["username"])
+        self._audit(s, "admin_attached_face", acc["username"], face_user_id=face_id, replaced=acc["face_user_id"])
+        return 200, {"message": f"Face {face_id} now signs in {acc['username']}."}
+
     def _owner(self, face_id):
         for a in self.store.accounts():
             if a["face_user_id"] == face_id:

@@ -140,6 +140,7 @@ class LoginService:
             if login.face_user_id:
                 self._start_face(login)
             else:
+                login.hint = "After signing in with the code, use Register my face on your account page."
                 self._offer_otp(login, "No face is registered for this account.")
         return 200, self.public(login)
 
@@ -173,7 +174,9 @@ class LoginService:
         elif status == 404:
             self.store.audit("face_not_registered", login.username, face_user_id=login.face_user_id)
             login.face_tries = int(self.L["face_attempts"])
-            self._after_failure(login, "This account's face is not registered on the device.", tech=True)
+            self._after_failure(login, "This account's face is not registered on the device.", tech=True,
+                                hint="Sign in with the one-time code, then use Register my face on your account "
+                                     "page - or ask an administrator to link your face.")
         else:  # 409 busy, 503 recognition off, 400
             self.store.audit("device_refused", login.username, status=status, message=body.get("message"))
             self._after_failure(login, body.get("message") or f"The device answered {status}.", tech=True)
@@ -292,6 +295,16 @@ class LoginService:
                 self.store.audit("face_added", login.username, face_user_id=login.face_user_id)
                 return None
             acc = login.pending
+            if acc.get("attach"):  # a signed-in account without a face on the device
+                if not self.store.account(login.username):  # deleted meanwhile
+                    self._delete_face(login.face_user_id)
+                    return self._fail(login, "This account no longer exists.")
+                self.store.update_account(login.username, face_user_id=login.face_user_id)
+                self.store.audit("face_registered", login.username, face_user_id=login.face_user_id,
+                                 replaced=acc.get("old_face"), consent=acc["consent"])
+                login.pending = None
+                login.state, login.message = SIGNED_IN, "Face registered: from now on you sign in with your face."
+                return None
             if self.store.account(login.username):  # taken meanwhile: undo the face registration
                 self._delete_face(login.face_user_id)
                 return self._fail(login, "This user name was taken meanwhile. Start again.")
@@ -357,6 +370,34 @@ class LoginService:
                       purpose=ENROLL, mode="add", session=token)
         with self.lock:
             self.logins[login.id] = login
+        with login.lock:
+            self._start_face(login)
+        return 200, self.public(login)
+
+    def setup_face(self, token, consent=False, keep_photo=False):
+        """Register a face for a signed-in account that has none on the device (made by an administrator,
+        or its face was deleted on the Pi). Same live registration as Create account, under a new random
+        face id; the account points to it only once the signed ENROLLED result verifies."""
+        s = self.session(token)
+        if s is None:
+            return 401, {"message": "Sign in first."}
+        if consent is not True:
+            return 400, {"message": "Registering your face needs your consent."}
+        if s.get("face_user_id"):
+            try:
+                status, _ = self.pi.user_detail(s["face_user_id"])
+            except PiUnavailable:
+                return 503, {"message": "The device is not reachable."}
+            if status != 404:
+                return 409, {"message": "This account already has a face: add a sample instead."}
+        login = Login(secrets.token_urlsafe(16), s["username"], f"u-{secrets.token_hex(5)}", s.get("ip", "?"),
+                      self.clock(), purpose=ENROLL, session=token,
+                      pending={"attach": True, "display_name": s.get("display_name") or s["username"],
+                               "consent": "v1", "keep_photo": keep_photo is True,
+                               "old_face": s.get("face_user_id")})
+        with self.lock:
+            self.logins[login.id] = login
+        self.store.audit("face_setup_started", s["username"], face_user_id=login.face_user_id)
         with login.lock:
             self._start_face(login)
         return 200, self.public(login)
@@ -546,4 +587,10 @@ class LoginService:
         except PiUnavailable:
             return {"reachable": False, "view": False, "stream_url": None}
         view = s.get("view_mode", "camera" if s.get("preview") else "privacy") == "camera"
-        return {"reachable": True, "view": view, "stream_url": self.pi.stream_url if view else None}
+        dev = self.store.device() or {}
+        keys = ("fps", "detect_ms", "pad_ms", "cpu_temp_c", "throttled", "camera_on", "challenge_enabled",
+                "model_version", "recognition", "recognition_model", "config_version", "camera_error")
+        return {"reachable": True, "view": view, "stream_url": self.pi.stream_url if view else None,
+                "device": {**{k: s.get(k) for k in keys}, "view_mode": "camera" if view else "privacy",
+                           "device_id": dev.get("device_id"),
+                           "trusted": bool(dev) and dev.get("key_id") == s.get("key_id")}}
