@@ -73,6 +73,9 @@ def assign_splits(df, cfg):
     """train / val (10 % of the train SUBJECTS) / test (official intra-test), then sample per class."""
     d = cfg["data"]
     rng = np.random.default_rng(d["seed"])
+    # the official split has a few subject ids in both train and test: keep them in test only
+    overlap = set(df.loc[df["split"] == "train", "subject"]) & set(df.loc[df["split"] == "test", "subject"])
+    df = df[~((df["split"] == "train") & df["subject"].isin(overlap))]
     subjects = np.array(sorted(df.loc[df["split"] == "train", "subject"].unique()))
     val_subj = set(rng.choice(subjects, int(round(len(subjects) * d["val_subject_fraction"])), replace=False))
     df = df.copy()
@@ -88,6 +91,7 @@ def assign_splits(df, cfg):
             g = part[part["live"] == live]
             keep.append(g.sample(n=min(limit, len(g)), random_state=d["seed"]) if limit else g)
     out = pd.concat(keep).sort_values(["split", "subject", "path"]).reset_index(drop=True)
+    out.attrs["dropped_overlap_subjects"] = sorted(overlap)
     for a in ("train", "val"):
         for b in ("val", "test"):
             if a != b:
@@ -131,6 +135,7 @@ def build(cfg, work):
                          "spoof_types": part.loc[part["live"] == 0, "spoof_type"].value_counts().to_dict()}
         print(f"[data] {split}: {counts[split]}")
     counts["labels_without_file"] = missing
+    counts["train_subjects_dropped_also_in_test"] = df.attrs.get("dropped_overlap_subjects", [])
     (data / "counts.json").write_text(json.dumps(counts, indent=2))
     return counts
 
