@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.edge.settings import active_model_files, apply_overrides, load_config
+from src.edge.settings import active_model_files, apply_overrides, load_config, model_version
 
 
 def test_overrides_parse_yaml_values_and_leave_original_untouched():
@@ -25,6 +25,8 @@ def test_model_selection_by_enabled_flag():
     team = apply_overrides(load_config(), models="team")
     assert names(team) == ["team_minifasnet_v2_1.5_80x80.onnx"] and team["model"]["files"][2]["crop_scale"] == 1.5
     assert team["decision"]["threshold"] == 0.934  # its own validation threshold ...
+    assert model_version(team["model"]) == "team@0.2.0"
+    assert model_version(load_config()["model"]) == "minifasnet-baseline@0.1.0"  # unchanged for V2
     forced = apply_overrides(load_config(), ["decision.threshold=0.8"], models="team")
     assert forced["decision"]["threshold"] == 0.8  # ... unless set explicitly
     assert apply_overrides(load_config(), models="v2")["decision"]["threshold"] == load_config()["decision"]["threshold"]
