@@ -13,32 +13,25 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - run: pip install -q huggingface_hub pyarrow requests pillow pandas
-      - name: Probe 4 (labels)
+      - name: Probe 5 (test labels)
         shell: bash
         run: |
           B=https://huggingface.co/datasets/khanhduong/CelebA-Spoof-Silent_FAS/resolve/main
           curl -sL $B/CelebA_Spoof_crop.zip.001 -o c1; curl -sL $B/CelebA_Spoof_crop.zip.002 -o c2; cat c1 c2 > c.zip; rm c1 c2
-          unzip -q c.zip 'CelebA_Spoof_crop/data_1.5_128/label.csv' 'CelebA_Spoof_crop/data_1.5_128/train/train_target.csv' -d lab
-          rm c.zip; ls -la lab/CelebA_Spoof_crop/data_1.5_128 lab/CelebA_Spoof_crop/data_1.5_128/train
-          head -5 lab/CelebA_Spoof_crop/data_1.5_128/label.csv; head -5 lab/CelebA_Spoof_crop/data_1.5_128/train/train_target.csv
+          unzip -q c.zip -d d; rm c.zip; R=d/CelebA_Spoof_crop/data_1.5_128
+          cut -d/ -f1 $R/label.csv | sort | uniq -c
+          ls $R; ls $R/train | head; ls $R/test | head -3
+          for s in train test; do echo $s; find $R/$s -type f | awk -F/ '{print $(NF-1)}' | sort | uniq -c; find $R/$s -mindepth 1 -maxdepth 1 -type d | wc -l; done
+          find $R/train -type f | head -3; find $R/test -type f | head -3
+          python -c "from PIL import Image; import glob; f=glob.glob('$R/test/*/*/*')[:3]+glob.glob('$R/train/*/*/*')[:3]; [print(x, Image.open(x).size) for x in f]"
+          grep -c '^test/' $R/label.csv || true; grep '^test/' $R/label.csv | head -3 || true
           python - <<'PY'
-          import pandas as pd, pyarrow.parquet as pq, io, collections
-          from huggingface_hub import HfApi, hf_hub_download
-          from PIL import Image
-          L = pd.read_csv("lab/CelebA_Spoof_crop/data_1.5_128/label.csv")
-          print(L.shape); print(L.columns.tolist()); print(L.head(3).T)
-          for c in L.columns:
-              if L[c].nunique() < 30:
-                  print("VC", c, L[c].value_counts().to_dict())
-          api = HfApi(); repo = "Ar4ikov/celebA_spoof"
-          names = sorted(f.path for f in api.list_repo_tree(repo, repo_type="dataset", path_in_repo="data"))
-          for want in ("test-00064", "valid-00008"):
-              f = hf_hub_download(repo, [n for n in names if want in n][0], repo_type="dataset")
-              t = pq.read_table(f).to_pandas()
-              t["id"] = t["Filepath"].map(lambda x: x["path"])
-              print(want, len(t), t["id"].head(5).tolist())
-              for _, r in t.head(4).iterrows():
-                  im = Image.open(io.BytesIO(r["Filepath"]["bytes"])); print("BBOX", r["id"], im.size, list(r["Bbox"]), r["Class"])
-              key = [c for c in L.columns if L[c].astype(str).str.contains(r"\d+\.(png|jpg)", regex=True).any()]
-              print("KEYCOLS", key)
+          import pandas as pd
+          L = pd.read_csv("d/CelebA_Spoof_crop/data_1.5_128/label.csv", index_col=0)
+          sp = L[L["43"] == 1]
+          print("spoof types train", sp["40"].value_counts().sort_index().to_dict())
+          print("illum", sp["41"].value_counts().sort_index().to_dict(), "env", sp["42"].value_counts().sort_index().to_dict())
+          print("subjects", L.index.str.split("/").str[1].nunique())
+          T = pd.read_csv("d/CelebA_Spoof_crop/data_1.5_128/train/train_target.csv")
+          print(T.shape, T["spoof_type"].value_counts().sort_index().to_dict())
           PY
