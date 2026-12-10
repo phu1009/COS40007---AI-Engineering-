@@ -86,6 +86,7 @@ Every task has an owner and a backup owner (the other member). Escalation path f
 | DD12 | **Backend and Pi API with the Python standard library** (`http.server`) instead of FastAPI | 1 GB RAM on the Pi 3 and few dependencies; signed results, nonces, scrypt passwords and OTP are implemented and tested (`docs/backend/web-login.md`) |
 | DD13 | **INT8 deferred; FP32 ONNX kept** | The FP32 model already takes 29 ms per frame on the Pi 3 (target 50 ms); INT8 would add a calibration and parity risk for little gain |
 | DD14 | **Team model v0.3.0: trained on the Pi's own 2.7× crop of whole photos, gentler fine-tuning** (10/12/2026) | v0.2.0, trained on the dataset's 1.5× crops, let a phone photo through on the Pi camera although it was best on the dataset. The final choice between V2 and the team model is made on the team's Pi-camera test set (`docs/edge/evaluation.md`) |
+| DD15 | **Deployed model stays the pre-trained MiniFASNetV2 at 0.50** (10/12/2026) | Pi-camera test (110 attempts, one consented member): V2 accepted 0/40 attacks and rejected 0/20 real attempts; team v0.3.0 accepted 5/10 replayed videos. The dataset ranks the team model first, the device ranks V2 first, and the device decides (DD5). v0.3.0 stays released as a challenger (`--models team`) – `docs/edge/results/` |
 
 # 6. Targets (to be confirmed with the tutor)
 
@@ -128,7 +129,7 @@ through the Pi's pipeline: APCER 20.0 % at BPCER 5.6 % (pre-trained V2 at 0.50: 
 | 29/11/2026 | DD9 – target hardware Raspberry Pi 3 instead of Pi 5 (budget); Group Task 3 retraining & monitoring pipeline (`dvc.yaml`, `src/mlops`, `.github/workflows/retrain.yml`); file re-saved as UTF-8 |
 | 02–09/12/2026 | Privacy mode and Ed25519-signed, nonce-bound results; face registration and 1:1 matching (DD11); web login + backend with OTP fallback (DD12); admin console; evaluation tools and active challenge; camera view (DD10) |
 | 09/12/2026 | Team model v0.2.0 on CelebA-Spoof; privacy impact assessment |
-| 10/12/2026 | Team model v0.3.0 (DD14); final applied project report |
+| 10/12/2026 | Team model v0.3.0 (DD14); Pi-camera test and final model choice (DD15); final applied project report |
 
 # 10. Links
 

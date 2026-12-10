@@ -16,10 +16,11 @@ A camera-based login check that tells a live person apart from a printed photo, 
 | Pre-trained MiniFASNetV2 (on the Pi, threshold 0.50) | accepts 41.0 % of attacks, rejects 13.1 % of real faces* |
 | Team model v0.3.0 (threshold 0.949) | accepts 20.0 % of attacks, rejects 5.6 % of real faces* (phone screens 0.6 %) |
 | Colour LBP + SVM baseline | accepts 5.0 % of attacks, but rejects 21.0 % of real faces* |
+| Pi-camera test (110 attempts, one person) | pre-trained V2: 0/40 attacks accepted, 0/20 real faces rejected; team v0.3.0: 5/10 replayed videos accepted → **V2 stays deployed** (DD15) |
 | Security | Ed25519-signed results bound to a single-use nonce, AES-256-GCM face templates, scrypt passwords, lockout and OTP fallback |
 
 \* CelebA-Spoof intra-test, 14,521 photos through the Pi's own face detection and crop – `docs/training/v0.3.0/team-model-results.md`.
-The Pi-camera test set and the final model choice are in the final report and `docs/edge/evaluation.md`.
+Pi-camera reports: `docs/edge/results/`; the final model choice is decision DD15 in `docs/project-documentation.md`.
 
 ## Repository structure
 

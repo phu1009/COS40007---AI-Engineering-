@@ -173,3 +173,16 @@ Put the generated reports in `docs/edge/results/` and quote in the project repor
 and attempts, BPCER and APCER per attack type with their 95 % ranges at the chosen threshold, the
 no-decision rate, BPCER by lighting, the face-match FNMR / FMR, and the challenge on/off comparison for
 replayed video.
+
+**Final-report session (10/12/2026)** – one consented team member (`s02`), indoor light, USB webcam,
+config v12, passive only, `--no-match`; reports: [`results/v2.md`](results/v2.md), [`results/team.md`](results/team.md).
+
+| Model (threshold) | Real attempts rejected | Phone photo | Printed photo | Replayed video | Attempt time (median) |
+|---|---|---|---|---|---|
+| Pre-trained V2 (0.50) | 0/20 | 0/20 | 0/10 | 0/10 | 0.93 s |
+| Team v0.3.0 (0.949) | 0/20 | 0/20 | not recorded | **5/10 accepted** | 0.92 s |
+
+V2 makes no error at any threshold from 0.20 to 0.95; the team model stops phone photos only near its
+high threshold (5 % pass at 0.90, 70 % at 0.50) and lets half of the replayed videos through. The device
+therefore keeps the pre-trained V2 at 0.50 (DD15). One person and 10–20 attempts per type: the 95 %
+upper bounds are 16–28 %, so a second session with more people is still needed.
