@@ -8,6 +8,19 @@ A camera-based login check that tells a live person apart from a printed photo, 
 
 ![System blueprint](docs/architecture/system_blueprint.png)
 
+## Results (final report, 10/12/2026)
+
+| What | Result |
+|---|---|
+| Speed on the Raspberry Pi 3 | PAD 29 ms per frame, about 1 s per login attempt (targets: 50 ms, 2 s) |
+| Pre-trained MiniFASNetV2 (on the Pi, threshold 0.50) | accepts 41.0 % of attacks, rejects 13.1 % of real faces* |
+| Team model v0.3.0 (threshold 0.949) | accepts 20.0 % of attacks, rejects 5.6 % of real faces* (phone screens 0.6 %) |
+| Colour LBP + SVM baseline | accepts 5.0 % of attacks, but rejects 21.0 % of real faces* |
+| Security | Ed25519-signed results bound to a single-use nonce, AES-256-GCM face templates, scrypt passwords, lockout and OTP fallback |
+
+\* CelebA-Spoof intra-test, 14,521 photos through the Pi's own face detection and crop – `docs/training/v0.3.0/team-model-results.md`.
+The Pi-camera test set and the final model choice are in the final report and `docs/edge/evaluation.md`.
+
 ## Repository structure
 
 ```
