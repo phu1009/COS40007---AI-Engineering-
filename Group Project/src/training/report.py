@@ -40,7 +40,7 @@ def set_names(cfg):
 
 
 def pad_threshold(name):
-    """A model's own threshold as configs/pad_config.yaml gives it (team v0.2.0: 0.934), else the global one."""
+    """A model's own threshold as configs/pad_config.yaml gives it (team-v0.2: 0.934), else the global one."""
     from src.edge.settings import load_config as load_pad_config
 
     pad = load_pad_config()
@@ -101,7 +101,7 @@ def full_section(cfg, work):
             sv = np.load(Path(work) / "scores" / f"{val_key}_val.npy")
             entry["at_val_threshold"] = M.evaluate(s, live, sp, M.threshold_for_bpcer(sv[yva == 1], target))
         if key == "team_v020":  # its released threshold
-            entry["at_val_threshold"] = M.evaluate(s, live, sp, pad_threshold("team"))
+            entry["at_val_threshold"] = M.evaluate(s, live, sp, pad_threshold("team-v0.2"))
         res["models"][key] = entry
     return res
 

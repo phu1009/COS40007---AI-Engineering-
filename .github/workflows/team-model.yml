@@ -25,12 +25,6 @@ on:
         description: 'Only publish the model of this earlier run id (no training)'
         type: string
         default: 
-  push:                          # TEMPORARY: full run of v0.3.0 while the branch is developed (removed before merge)
-    branches: [ feat/team-model-v3 ]
-    paths:
-      - 'Group Project/src/training/**'
-      - 'Group Project/configs/team_model.yaml'
-      - '.github/workflows/team-model.yml'
   pull_request:
     branches: [ main ]
     paths:
@@ -71,7 +65,8 @@ jobs:
           V=$(python3 -c "import yaml; print(yaml.safe_load(open('Group Project/configs/team_model.yaml'))['version'])")
           F=$(find /tmp/art -name '*.onnx' | head -1)
           sha256sum "$F"
-          M=$(find /tmp/art -name team_model_metrics.json | head -1)
+          M=$(find /tmp/art -path "*/v$V/team_model_metrics.json" | head -1)   # this version's metrics
+          [ -n "$M" ] || M=$(find /tmp/art -name team_model_metrics.json | head -1)
           cp "$M" /tmp/team_model_card.json
           gh release view "pad-model-v$V" >/dev/null 2>&1 || gh release create "pad-model-v$V" --title "Team PAD model v$V" \
             --notes "MiniFASNetV2 fine-tuned on CelebA-Spoof (run ${{ inputs.release_run }}). Results: Group Project/docs/training/ (v$V)"
