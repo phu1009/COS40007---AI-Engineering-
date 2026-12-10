@@ -155,7 +155,8 @@ python -m src.edge.collect --camera usb --models v2   --subject s01 --type scree
 python -m src.edge.collect --camera usb --models team --subject s01 --type screen_photo --n 20 --consent
 ```
 
-`--models team` also switches to the team model's own validation threshold (0.934, `configs/pad_config.yaml`).
+`--models team` also switches to the team model's own validation threshold (v0.3.0: 0.949, `configs/pad_config.yaml`);
+`--models team-v0.2` runs the previous team model (1.5× crop, 0.934).
 Each record keeps the PAD model it used; report them one at a time:
 
 ```bash
@@ -163,7 +164,7 @@ python -m src.edge.evaluate logs/eval/*.jsonl --model v2   --md docs/edge/result
 python -m src.edge.evaluate logs/eval/*.jsonl --model team --md docs/edge/results/team.md
 ```
  On CelebA-Spoof the
-team model wins clearly (`docs/training/team-model-results.md`); this set decides whether that holds for
+team model wins clearly (`docs/training/v0.3.0/team-model-results.md`); this set decides whether that holds for
 the Pi's camera.
 
 ## 7. Results

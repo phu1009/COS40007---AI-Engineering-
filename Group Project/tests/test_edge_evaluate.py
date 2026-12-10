@@ -97,9 +97,11 @@ def test_report_and_csv(tmp_path):
 
 def test_attempts_are_compared_per_pad_model():
     recs = [{"uid": "a"}, {"uid": "b", "pad_models": ["team_minifasnet_v2_1.5_80x80.onnx"]},
-            {"uid": "c", "pad_models": ["minifasnet_v2_2.7_80x80.onnx"]}]
+            {"uid": "c", "pad_models": ["minifasnet_v2_2.7_80x80.onnx"]},
+            {"uid": "d", "pad_models": ["team_minifasnet_v2_2.7_80x80.onnx"]}]
     assert E.pad_model_of(recs[0]) == "minifasnet_v2_2.7_80x80.onnx"  # older records: V2
     assert [r["uid"] for r in E.only_model(recs, "v2")] == ["a", "c"]
-    assert [r["uid"] for r in E.only_model(recs, "team")] == ["b"]
+    assert [r["uid"] for r in E.only_model(recs, "team")] == ["d"]
+    assert [r["uid"] for r in E.only_model(recs, "team-v0.2")] == ["b"]  # records of the previous team model
     with pytest.raises(SystemExit):
         E.only_model(recs, "nope")

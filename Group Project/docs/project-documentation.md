@@ -22,9 +22,9 @@ We are building an anti-spoofing (presentation attack detection, PAD) component 
 | Priority | Items |
 |---|---|
 | Must | Passive liveness running on the Pi; web login demo; APCER/BPCER/ACER and latency report; fail-safe states |
-| Should | Optional blink challenge as a second step; drift dashboard |
+| Should | Optional blink challenge as a second step; drift dashboard; 1:1 face matching for the login (added in Sprint 3 – DD11) |
 | Could | Pi Camera NoIR with infrared lighting |
-| Won't (this semester) | Face recognition / identity matching; native mobile app; 3D-mask attacks; Hailo AI HAT+ comparison (needs a Pi 5 – see DD9) |
+| Won't (this semester) | Open-set face identification for tracking; native mobile app; 3D-mask attacks; Hailo AI HAT+ comparison (needs a Pi 5 – see DD9) |
 
 This is an academic prototype for a controlled demonstration. It does not guarantee identity and does not replace other authentication controls.
 
@@ -81,12 +81,22 @@ Every task has an owner and a backup owner (the other member). Escalation path f
 | DD7 | No raw face images in logs; monitoring on aggregates; retraining only with consented data | Privacy requirement of the project specification |
 | DD8 | GitHub + DVC + MLflow for versioning; GitHub Actions for CI/CD | Links code, data, experiments and models for reproducibility |
 | DD9 | **Target hardware changed from Raspberry Pi 5 to Raspberry Pi 3** (recorded 29/11/2026) | We could not afford a Raspberry Pi 5: its price rose several times during 2026 because of memory shortages, and the team has no budget for new hardware. We use the Raspberry Pi 3 we already own (1 GB RAM, 64-bit Raspberry Pi OS). Handled as an *event-based trigger* (Task 1 §3.2: new hardware → re-run the evaluation and the Pi benchmark). The latency targets are **kept unchanged** and the Pi 3 results are reported honestly against them; speed settings (detector size, one model instead of two, INT8, 10 frames per attempt) are reported as configurations. Consequences: no Hailo AI HAT+ (Pi 5 only) → moved to Won't; heatsink instead of the Pi 5 Active Cooler; the Pi 3 uses the standard 15-pin camera connector. |
+| DD10 | **Camera view as the main mode** (07/12/2026): the Pi shows a live, mirrored view with the face box and liveness score to the browser on the local network; `--privacy` keeps the Task 1 mode without images | The demo and the users need to see what the camera sees. Images still never leave the local network and are never stored; DD1 and DD7 are read as "no face images in the cloud or in logs". On an open network the privacy mode (or `runtime.idle_score: false`) must be used – PIA risks R2 and R4 |
+| DD11 | **1:1 face matching added** (SFace, OpenCV Zoo) after the liveness check; templates encrypted with AES-256-GCM on the Pi | A liveness check alone does not show *whose* face it is. Matching is 1:1 against the account (no tracking); optional face crops only with separate consent (`enrollment.keep_photos`) |
+| DD12 | **Backend and Pi API with the Python standard library** (`http.server`) instead of FastAPI | 1 GB RAM on the Pi 3 and few dependencies; signed results, nonces, scrypt passwords and OTP are implemented and tested (`docs/backend/web-login.md`) |
+| DD13 | **INT8 deferred; FP32 ONNX kept** | The FP32 model already takes 29 ms per frame on the Pi 3 (target 50 ms); INT8 would add a calibration and parity risk for little gain |
+| DD14 | **Team model v0.3.0: trained on the Pi's own 2.7× crop of whole photos, gentler fine-tuning** (10/12/2026) | v0.2.0, trained on the dataset's 1.5× crops, let a phone photo through on the Pi camera although it was best on the dataset. The final choice between V2 and the team model is made on the team's Pi-camera test set (`docs/edge/evaluation.md`) |
 
 # 6. Targets (to be confirmed with the tutor)
 
 - APCER minimised at BPCER ≤ 5% on validation; final results reported once on the frozen test set.
 - Per-frame inference p95 ≤ 50 ms and full attempt p95 ≤ 2 s on the Raspberry Pi (originally set for a Pi 5; kept unchanged for the Pi 3 – DD9).
 - Technical-failure rate < 1% during the demo test runs.
+
+**Status at the final report (10/12/2026):** PAD 29 ms per frame and about 1 s per 12-frame attempt on the Pi 3
+(both targets met; benchmark to be repeated with a stronger power supply). Team model v0.3.0 on CelebA-Spoof
+through the Pi's pipeline: APCER 20.0 % at BPCER 5.6 % (pre-trained V2 at 0.50: 41.0 % / 13.1 %) –
+`docs/training/v0.3.0/team-model-results.md`.
 
 # 7. Glossary
 
@@ -116,6 +126,9 @@ Every task has an owner and a backup owner (the other member). Escalation path f
 | 08/11/2026 | Group Task 2: training pipeline `.github/workflows/train.yml` |
 | 24/11/2026 | Raspberry Pi edge service (`src/edge`), setup guide for the Pi 3 |
 | 29/11/2026 | DD9 – target hardware Raspberry Pi 3 instead of Pi 5 (budget); Group Task 3 retraining & monitoring pipeline (`dvc.yaml`, `src/mlops`, `.github/workflows/retrain.yml`); file re-saved as UTF-8 |
+| 02–09/12/2026 | Privacy mode and Ed25519-signed, nonce-bound results; face registration and 1:1 matching (DD11); web login + backend with OTP fallback (DD12); admin console; evaluation tools and active challenge; camera view (DD10) |
+| 09/12/2026 | Team model v0.2.0 on CelebA-Spoof; privacy impact assessment |
+| 10/12/2026 | Team model v0.3.0 (DD14); final applied project report |
 
 # 10. Links
 

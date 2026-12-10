@@ -29,11 +29,10 @@ def pick_shards(names, n):
     return [test[int(round(i * (len(test) - 1) / max(1, n - 1)))] for i in range(n)]
 
 
-def run(cfg, work, shards, team_onnx):
+def run(cfg, work, shards, team_onnx, local_dir=None):
     import cv2
     import onnxruntime as ort
     import pyarrow.parquet as pq
-    from huggingface_hub import HfApi, hf_hub_download
 
     from src.edge.vision import YuNetDetector, crop_patch, to_training_box
 
@@ -45,6 +44,9 @@ def run(cfg, work, shards, team_onnx):
     adapt = pre["box_to_training_geometry"]
     models = {"minifasnet_v2_pretrained": (PROJECT / "models/minifasnet_v2_2.7_80x80.onnx", 2.7),
               "team": (Path(team_onnx), cfg["data"]["crop_scale"])}
+    previous = PROJECT / "models/team_minifasnet_v2_1.5_80x80.onnx"  # v0.2.0, fetched by src.edge.fetch_models
+    if previous.is_file() and Path(team_onnx).name != previous.name:
+        models["team_v020"] = (previous, 1.5)
     sess = {k: ort.InferenceSession(str(p), providers=["CPUExecutionProvider"]) for k, (p, _) in models.items()}
     lbp = None
     lbp_path = Path(work) / "model" / "lbp_svm.pkl"
@@ -56,10 +58,20 @@ def run(cfg, work, shards, team_onnx):
     labels = labels[labels["split"] == "test"].assign(name=lambda d: d["path"].str.split("/").str[-1])
     labels = labels.drop_duplicates("name").set_index("name")
     repo = cfg["eval"]["full_images"]["hf_dataset"]
-    names = [f.path for f in HfApi().list_repo_tree(repo, repo_type="dataset", path_in_repo="data")]
+    if local_dir:
+        names = sorted(str(q.relative_to(local_dir)) for q in Path(local_dir).rglob("*.parquet"))
+    else:
+        from huggingface_hub import HfApi
+
+        names = [f.path for f in HfApi().list_repo_tree(repo, repo_type="dataset", path_in_repo="data")]
     rows = []
     for shard in pick_shards(names, shards):
-        local = hf_hub_download(repo, shard, repo_type="dataset", cache_dir=str(Path(work) / "hub"))
+        if local_dir:
+            local = str(Path(local_dir) / shard)
+        else:
+            from huggingface_hub import hf_hub_download
+
+            local = hf_hub_download(repo, shard, repo_type="dataset", cache_dir=str(Path(work) / "hub"))
         table = pq.read_table(local, columns=["Filepath", "Class"]).to_pylist()
         for r in table:
             name = r["Filepath"]["path"]
@@ -79,9 +91,10 @@ def run(cfg, work, shards, team_onnx):
                     d = lbp.decision_function(features(crop_patch(img, box, cfg["data"]["crop_scale"]))[None])[0]
                     row["lbp_svm"] = float(1 / (1 + np.exp(-d)))
             rows.append(row)
-        blob = Path(local).resolve()  # the hub cache keeps a symlink to the blob: free both
-        Path(local).unlink(missing_ok=True)
-        blob.unlink(missing_ok=True)
+        if not local_dir:
+            blob = Path(local).resolve()  # the hub cache keeps a symlink to the blob: free both
+            Path(local).unlink(missing_ok=True)
+            blob.unlink(missing_ok=True)
         print(f"[full] {shard}: {len(rows)} photos so far", flush=True)
     df = pd.DataFrame(rows)
     out = Path(work) / "scores"
@@ -100,11 +113,12 @@ def main(argv=None):
     ap.add_argument("--config", default=str(CONFIG))
     ap.add_argument("--shards", type=int, default=0, help="override eval.full_images.test_shards")
     ap.add_argument("--team-onnx", default=None)
+    ap.add_argument("--local-photos", default=None, help="folder of parquet files instead of the Hub (tests)")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     shards = args.shards or cfg["eval"]["full_images"]["test_shards"]
     team = args.team_onnx or str(Path(args.work) / "model" / f"{cfg['name']}.onnx")
-    run(cfg, args.work, shards, team)
+    run(cfg, args.work, shards, team, args.local_photos)
 
 
 if __name__ == "__main__":

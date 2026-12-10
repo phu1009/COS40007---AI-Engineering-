@@ -1,21 +1,31 @@
 # Team PAD model trained on CelebA-Spoof (src/training, .github/workflows/team-model.yml).
 # Any change here is committed and released with a new version.
-version: 0.2.0                 # pad-model vMAJOR.MINOR.PATCH; the ONNX file is attached to release pad-model-v<version>
-name: team_minifasnet_v2_1.5_80x80
+version: 0.3.0                 # pad-model vMAJOR.MINOR.PATCH; the ONNX file is attached to release pad-model-v<version>
+name: team_minifasnet_v2_2.7_80x80
+# v0.2.0 (run 2): the dataset's 1.5x crops, lr 0.0005, all layers -> won on dataset photos, but a phone photo
+# passed on the Pi camera: the tight crop never shows the phone's edges or the hand.
+# v0.3.0: whole photos cropped by the Pi's own YuNet at 2.7x like the pre-trained model (data.source: photos),
+# and gentler fine-tuning (5x lower learning rate, early layers frozen) so it keeps what V2 already knows.
 
 data:
-  # CelebA-Spoof (Zhang et al., ECCV 2020; non-commercial research use) as face crops: 1.5 x the face box,
-  # 128 px, the official train / intra-test split by subject, plus the 44 CelebA-Spoof labels per image
-  # (40 face attributes, spoof type, illumination, environment). Masks (types 4-6, 10) are not in this copy.
-  hf_dataset: khanhduong/CelebA-Spoof-Silent_FAS
-  files: [CelebA_Spoof_crop.zip.001, CelebA_Spoof_crop.zip.002]
-  root: CelebA_Spoof_crop/data_1.5_128
-  crop_scale: 1.5              # the Pi crops the YuNet box at this scale for this model (pad_config.yaml)
+  source: photos               # photos: whole photos through the Pi's detector and crop; crops: the dataset's 1.5x crops
+  photos:
+    hf_dataset: Ar4ikov/celebA_spoof   # CelebA-Spoof whole photos (parquet), official train / test split
+    train_shards: 30           # of 93 train files (about 4,500 photos each), spread evenly
+    test_shards: 16            # of 65 test files: the same 16 as the whole-photo check of v0.2.0
+  labels:
+    # CelebA-Spoof (Zhang et al., ECCV 2020; non-commercial research use): label.csv with the 44 labels per image
+    # (40 face attributes, spoof type, illumination, environment) and the subject of each image, joined by file name.
+    # Masks (types 4-6, 10) are not in this copy.
+    hf_dataset: khanhduong/CelebA-Spoof-Silent_FAS
+    files: [CelebA_Spoof_crop.zip.001, CelebA_Spoof_crop.zip.002]
+    root: CelebA_Spoof_crop/data_1.5_128
+  crop_scale: 2.7              # the Pi crops the YuNet box at this scale for this model (pad_config.yaml), like V2
   input_size: 80
   val_subject_fraction: 0.10   # validation = 10 % of the TRAIN subjects (no person in two sets); threshold chosen here
   max_train_per_class: 40000   # live / spoof each, sampled across subjects (CPU runner: about 7 min per epoch)
   max_val_per_class: 6000
-  max_test: 0                  # 0 = the whole intra-test split (49,646 crops, 1,002 subjects)
+  max_test: 0                  # crops source only: 0 = the whole intra-test split
   seed: 42
 
 model:
@@ -24,9 +34,10 @@ model:
   dropout: 0.2
 
 train:
-  epochs: 6
+  epochs: 5
   batch_size: 128
-  lr: 0.0005
+  lr: 0.0001                   # v0.2.0: 0.0005 - gentler, so the pre-trained knowledge is not overwritten
+  freeze: [conv1, conv2_dw, conv_23, conv_3]   # early layers (edges, textures) keep their weights and BN statistics
   weight_decay: 0.0005
   patience: 2                  # epochs without fewer validation attacks accepted (at val BPCER 5 %) before stopping
   augment:
@@ -36,7 +47,7 @@ train:
     shift_px: 4
 
 baseline_lbp:
-  max_train_per_class: 10000   # RBF-SVM on colour LBP histograms (Boulkenafet et al. 2016)
+  max_train_per_class: 5000    # RBF-SVM on colour LBP histograms (Boulkenafet et al. 2016)
   C: 10
 
 eval:

@@ -71,7 +71,7 @@ def pad_model_of(rec, default="minifasnet_v2_2.7_80x80.onnx"):
 
 
 def only_model(records, name, config=None):
-    """Attempts made with one PAD model, given by its short name in pad_config.yaml (v2, v1se, team)."""
+    """Attempts made with one PAD model, given by its short name in pad_config.yaml (v2, v1se, team, team-v0.2)."""
     from .settings import load_config
 
     files = {f.get("name"): f["path"].split("/")[-1] for f in (config or load_config())["model"]["files"]}
@@ -366,7 +366,7 @@ def main(argv=None):
     ap.add_argument("files", nargs="+", help="logs/eval/*.jsonl from src.edge.collect")
     ap.add_argument("--test", nargs="*", default=None, help="separate attempts to report on at the chosen threshold")
     ap.add_argument("--target-bpcer", type=float, default=0.05)
-    ap.add_argument("--model", default=None, help="only attempts made with this PAD model (v2, v1se, team)")
+    ap.add_argument("--model", default=None, help="only attempts made with this PAD model (v2, v1se, team, team-v0.2)")
     ap.add_argument("--md", default=None, help="also write the report to this Markdown file")
     ap.add_argument("--csv", default=None, help="write the threshold sweep (0.01 steps) for plotting")
     args = ap.parse_args(argv)

@@ -79,7 +79,12 @@ def train(cfg, work, init_weights, threads=0):
     state = torch.load(init_weights, map_location="cpu", weights_only=True)
     model.load_state_dict({k[7:] if k.startswith("module.") else k: v for k, v in state.items()}, strict=True)
     # labels: live -> class 1 (the class the Pi reads), attack -> class 0; class 2 stays unused
-    opt = torch.optim.AdamW(model.parameters(), lr=t_cfg["lr"], weight_decay=t_cfg["weight_decay"])
+    frozen = [getattr(model, name) for name in t_cfg.get("freeze", [])]  # early layers keep pre-trained features
+    for m in frozen:
+        for prm in m.parameters():
+            prm.requires_grad = False
+    params = [prm for prm in model.parameters() if prm.requires_grad]
+    opt = torch.optim.AdamW(params, lr=t_cfg["lr"], weight_decay=t_cfg["weight_decay"])
     steps = t_cfg["epochs"] * int(np.ceil(len(xtr) / t_cfg["batch_size"]))
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=t_cfg["lr"], total_steps=steps, pct_start=0.15)
     target = cfg["eval"]["target_bpcer"]
@@ -94,6 +99,8 @@ def train(cfg, work, init_weights, threads=0):
     print(f"[train] {len(xtr)} train / {len(xva)} val crops; pre-trained on val: {pre}")
     for epoch in range(1, t_cfg["epochs"] + 1):
         model.train()
+        for m in frozen:  # frozen layers keep their batch-norm statistics too
+            m.eval()
         model.softmax = False
         order = torch.randperm(len(xtr), generator=gen).numpy()
         t0, total, seen = time.time(), 0.0, 0
@@ -130,7 +137,8 @@ def train(cfg, work, init_weights, threads=0):
     sha = hashlib.sha256(onnx_path.read_bytes()).hexdigest()
     info = {"best": best, "pretrained_on_val": pre, "history": history, "onnx": onnx_path.name, "sha256": sha,
             "size_mb": round(onnx_path.stat().st_size / 1e6, 2), "parity_max_abs_diff": parity,
-            "params": int(sum(p.numel() for p in model.parameters()))}
+            "params": int(sum(p.numel() for p in model.parameters())),
+            "trainable_params": int(sum(p.numel() for p in params)), "frozen": t_cfg.get("freeze", [])}
     (out / "training.json").write_text(json.dumps(info, indent=2))
     print(f"[train] best epoch {best['epoch']} {onnx_path.name} sha256={sha} parity={parity:.2e}")
     return model, info

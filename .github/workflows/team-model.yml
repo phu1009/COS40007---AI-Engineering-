@@ -65,10 +65,11 @@ jobs:
           V=$(python3 -c "import yaml; print(yaml.safe_load(open('Group Project/configs/team_model.yaml'))['version'])")
           F=$(find /tmp/art -name '*.onnx' | head -1)
           sha256sum "$F"
-          M=$(find /tmp/art -name team_model_metrics.json | head -1)
+          M=$(find /tmp/art -path "*/v$V/team_model_metrics.json" | head -1)   # this version's metrics
+          [ -n "$M" ] || M=$(find /tmp/art -name team_model_metrics.json | head -1)
           cp "$M" /tmp/team_model_card.json
           gh release view "pad-model-v$V" >/dev/null 2>&1 || gh release create "pad-model-v$V" --title "Team PAD model v$V" \
-            --notes "MiniFASNetV2 fine-tuned on CelebA-Spoof (run ${{ inputs.release_run }}). Results: Group Project/docs/training/team-model-results.md"
+            --notes "MiniFASNetV2 fine-tuned on CelebA-Spoof (run ${{ inputs.release_run }}). Results: Group Project/docs/training/ (v$V)"
           gh release upload "pad-model-v$V" "$F" /tmp/team_model_card.json --clobber
 
   team-model:
@@ -97,6 +98,8 @@ jobs:
           cfg = yaml.safe_load(open("configs/team_model.yaml"))
           if os.environ["QUICK"] == "1":
               cfg["data"].update(max_train_per_class=600, max_val_per_class=300, max_test=1500)
+              if "photos" in cfg["data"]:
+                  cfg["data"]["photos"].update(train_shards=1, test_shards=1)
               cfg["train"]["epochs"] = 1
               cfg["baseline_lbp"]["max_train_per_class"] = 300
               cfg["eval"]["full_images"]["test_shards"] = 1
@@ -120,7 +123,9 @@ jobs:
       - name: Whole photos through the Pi pipeline
         run: python -m src.training.full_images --work /tmp/work --config /tmp/team.yaml
       - name: Report
-        run: python -m src.training.report --work /tmp/work --config /tmp/team.yaml --out docs/training --run "${{ github.run_number }} (${{ github.event_name }}, ${{ github.sha }})" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          V=$(python -c "import yaml; print(yaml.safe_load(open('configs/team_model.yaml'))['version'])")
+          python -m src.training.report --work /tmp/work --config /tmp/team.yaml --out "docs/training/v$V" --run "${{ github.run_number }} (${{ github.event_name }}, ${{ github.sha }})" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: team-model-${{ github.run_number }}
@@ -144,7 +149,7 @@ jobs:
         run: |
           V=$(python -c "import yaml; print(yaml.safe_load(open('configs/team_model.yaml'))['version'])")
           F=$(ls /tmp/work/model/*.onnx)
-          cp docs/training/team_model_metrics.json /tmp/work/model/team_model_card.json
+          cp "docs/training/v$V/team_model_metrics.json" /tmp/work/model/team_model_card.json
           gh release view "pad-model-v$V" >/dev/null 2>&1 || gh release create "pad-model-v$V" --title "Team PAD model v$V" \
-            --notes "MiniFASNetV2 fine-tuned on CelebA-Spoof (run ${{ github.run_number }}). Results: Group Project/docs/training/team-model-results.md"
+            --notes "MiniFASNetV2 fine-tuned on CelebA-Spoof (run ${{ github.run_number }}). Results: Group Project/docs/training/v$V/team-model-results.md"
           gh release upload "pad-model-v$V" "$F" /tmp/work/model/team_model_card.json --clobber

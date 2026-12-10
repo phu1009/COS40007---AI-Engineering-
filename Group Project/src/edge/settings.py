@@ -50,7 +50,7 @@ def apply_overrides(cfg, sets=(), models=None):
             node = node.setdefault(p, {})
         node[parts[-1]] = yaml.safe_load(value)
     if models:
-        def match(f):  # a model's short name (v2, v1se, team) or, without one, part of its file name
+        def match(f):  # a model's short name (v2, v1se, team, team-v0.2) or, without one, part of its file name
             return models == f["name"] if f.get("name") else models in f["path"]
 
         if models != "all" and not any(match(f) for f in cfg["model"]["files"]):
@@ -69,4 +69,4 @@ def add_override_args(parser):
     parser.add_argument("--set", action="append", default=[], metavar="SECTION.KEY=VALUE",
                         help="override a config value for this run, e.g. runtime.onnx_threads=2")
     parser.add_argument("--models", default=None, metavar="TEXT",
-                        help="use only this PAD model (v2, v1se, team) or 'all'")
+                        help="use only this PAD model (v2, v1se, team, team-v0.2) or 'all'")
