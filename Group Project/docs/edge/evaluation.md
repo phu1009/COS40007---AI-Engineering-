@@ -180,7 +180,7 @@ config v12, passive only, `--no-match`; reports: [`results/v2.md`](results/v2.md
 | Model (threshold) | Real attempts rejected | Phone photo | Printed photo | Replayed video | Attempt time (median) |
 |---|---|---|---|---|---|
 | Pre-trained V2 (0.50) | 0/20 | 0/20 | 0/10 | 0/10 | 0.93 s |
-| Team v0.3.0 (0.949) | 0/20 | 0/20 | not recorded | **5/10 accepted** | 0.92 s |
+| Team v0.3.0 (0.949) | 0/20 | 0/20 | 0/10 | **5/10 accepted** | 0.92 s |
 
 V2 makes no error at any threshold from 0.20 to 0.95; the team model stops phone photos only near its
 high threshold (5 % pass at 0.90, 70 % at 0.50) and lets half of the replayed videos through. The device
