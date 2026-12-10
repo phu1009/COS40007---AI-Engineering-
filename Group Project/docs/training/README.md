@@ -22,11 +22,13 @@ Results on 14,521 test photos through the Pi's pipeline (all three models on the
 
 | Model | AUC | Threshold | APCER | BPCER | Phone screen | PC screen |
 |---|---|---|---|---|---|---|
-| Pre-trained V2 (on the Pi today) | 0.826 | 0.50 | 41.0 % | 13.1 % | 9.6 % | 61.3 % |
+| Pre-trained V2 (on the Pi today) | 0.826 | 0.50 | 41.0 % | 13.1 % | 5.0 % | 34.8 % |
 | Team v0.2.0 (1.5× crop) | 0.971 | 0.934 | 23.8 % | 2.3 % | 4.7 % | 55.6 % |
 | Team v0.3.0 (2.7× crop) | 0.948 | 0.949 | 20.0 % | 5.6 % | 0.6 % | 49.5 % |
 
-- v0.3.0 beats V2 on both errors at either threshold (at 0.50: APCER 34.8 %, BPCER 1.7 %).
+- v0.3.0 beats V2 on both errors at either threshold (at 0.50: APCER 34.8 %, BPCER 1.7 %). At the
+  same BPCER (5 %) V2 accepts 61.7 % of attacks (PC screens 61.3 %, phone screens 9.6 %); at the Pi's 0.50
+  it stops more PC screens (34.8 %) only by rejecting 13.1 % of real faces.
 - Against v0.2.0 it accepts fewer attacks of every labelled type (phone screen 0.6 % vs 4.7 %, photo
   0.1 % vs 14.7 %, A4 print 12.3 % vs 24.7 %) but rejects more real faces (5.6 % vs 2.3 %), and its AUC
   is lower. v0.2.0 also looked good on phone screens here and still failed on the Pi, so only the team's
