@@ -1,5 +1,8 @@
 """CelebA-Spoof for the team model: download, label index, subject-disjoint splits, 80x80 crops.
 
+Two sources (data.source in configs/team_model.yaml): the dataset's own 1.5x crops (v0.2.0), or
+"photos": whole photos cropped by the Pi's own YuNet at the model's crop scale (v0.3.0, src/training/photos.py).
+
     python -m src.training.data --work work/team            # download + build work/team/data/*.npz
 
 Images and crops stay in the work folder (git-ignored); only counts go into the report.
@@ -32,9 +35,14 @@ def load_config(path=CONFIG):
     return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
+def label_source(cfg):
+    """Where the crops and label.csv come from: data.labels for the "photos" source, else data itself."""
+    return cfg["data"].get("labels", cfg["data"])
+
+
 def download(cfg, work):
     """The crop archive (split in parts on the Hub) -> work/raw/<root>. Skips work that is already done."""
-    d = cfg["data"]
+    d = label_source(cfg)
     raw = Path(work) / "raw"
     if (raw / d["root"] / "label.csv").is_file():
         return raw / d["root"]
@@ -118,9 +126,16 @@ def load_images(paths, size, workers=8):
     return out
 
 
-def build(cfg, work):
+def build(cfg, work, local_photos=None, workers=0):
     root = download(cfg, work)
     df, missing = label_index(root)
+    if cfg["data"].get("source") == "photos":  # whole photos through the Pi's detector and crop (v0.3.0)
+        from .photos import build as build_photos
+
+        counts = build_photos(cfg, work, df, local_photos, workers)
+        counts["labels_without_file"] = missing
+        (Path(work) / "data" / "counts.json").write_text(json.dumps(counts, indent=2))
+        return counts
     df = assign_splits(df, cfg)
     data = Path(work) / "data"
     data.mkdir(parents=True, exist_ok=True)
@@ -149,8 +164,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--work", default="work/team")
     ap.add_argument("--config", default=str(CONFIG))
+    ap.add_argument("--local-photos", default=None, help="folder of parquet files instead of the Hub (tests)")
+    ap.add_argument("--workers", type=int, default=0)
     args = ap.parse_args(argv)
-    build(load_config(args.config), args.work)
+    build(load_config(args.config), args.work, args.local_photos, args.workers)
 
 
 if __name__ == "__main__":

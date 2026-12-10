@@ -23,7 +23,31 @@ from .data import ATTRIBUTES, CONFIG, load_config, load_split
 NAMES = {"team": "Team model (MiniFASNetV2 fine-tuned, 1.5x crop)",
          "pretrained": "MiniFASNetV2 pre-trained, same 1.5x crop (no fine-tuning)",
          "lbp_svm": "Colour LBP + RBF SVM (classic baseline)",
-         "minifasnet_v2_pretrained": "MiniFASNetV2 pre-trained, its own 2.7x crop (deployed today)"}
+         "minifasnet_v2_pretrained": "MiniFASNetV2 pre-trained, its own 2.7x crop (deployed today)",
+         "team_v020": "Team model v0.2.0 (1.5x crop, the previous release)"}
+
+
+def photos(cfg):
+    return cfg["data"].get("source") == "photos"
+
+
+def set_names(cfg):
+    """Model labels for this run: the team model's own crop, and what 'pretrained' means here."""
+    scale = cfg["data"]["crop_scale"]
+    NAMES["team"] = f"Team model v{cfg['version']} (MiniFASNetV2 fine-tuned, {scale}x crop)"
+    NAMES["pretrained"] = (f"MiniFASNetV2 pre-trained, same {scale}x crop"
+                           + (" (deployed today)" if photos(cfg) and abs(scale - 2.7) < 1e-6 else " (no fine-tuning)"))
+
+
+def pad_threshold(name):
+    """A model's own threshold as configs/pad_config.yaml gives it (team v0.2.0: 0.934), else the global one."""
+    from src.edge.settings import load_config as load_pad_config
+
+    pad = load_pad_config()
+    for f in pad["model"]["files"]:
+        if f.get("name") == name and "threshold" in f:
+            return float(f["threshold"])
+    return float(pad["decision"]["threshold"])
 
 
 def pct(v):
@@ -50,6 +74,8 @@ def crops_section(cfg, work):
         r["apcer_by_illumination"] = M.by_group(st, yte == 1, dte["illumination"].to_numpy(), tau, "apcer")
         r["apcer_by_environment"] = M.by_group(st, yte == 1, dte["environment"].to_numpy(), tau, "apcer")
         r["bpcer_by_attribute"] = {a: M.by_group(st, yte == 1, dte[a].to_numpy(), tau, "bpcer") for a in ATTRIBUTES}
+        if key == "pretrained":  # also at the threshold the Pi uses today
+            r["at_0.50"] = M.evaluate(st, yte == 1, dte["spoof_type"].to_numpy(), 0.5)
         out[key] = r
     return out
 
@@ -64,14 +90,18 @@ def full_section(cfg, work):
     target = cfg["eval"]["target_bpcer"]
     res = {"photos": len(df), "no_face": int((~df["face"]).sum()),
            "no_face_live": int(((~df["face"]) & (df["live"] == 1)).sum()), "models": {}}
-    for key in ("minifasnet_v2_pretrained", "team", "lbp_svm"):
+    same_crop = photos(cfg) and abs(cfg["data"]["crop_scale"] - 2.7) < 1e-6  # V2 has validation scores too
+    for key in ("minifasnet_v2_pretrained", "team", "team_v020", "lbp_svm"):
         if key not in faces:
             continue
         s, live, sp = faces[key].to_numpy(), faces["live"].to_numpy() == 1, faces["spoof_type"].to_numpy()
         entry = {"auc": M.auc(s, live), "eer": M.eer(s, live), "at_0.50": M.evaluate(s, live, sp, 0.5)}
-        if key != "minifasnet_v2_pretrained":
-            sv = np.load(Path(work) / "scores" / f"{key}_val.npy")
+        val_key = {"minifasnet_v2_pretrained": "pretrained" if same_crop else None, "team_v020": None}.get(key, key)
+        if val_key:
+            sv = np.load(Path(work) / "scores" / f"{val_key}_val.npy")
             entry["at_val_threshold"] = M.evaluate(s, live, sp, M.threshold_for_bpcer(sv[yva == 1], target))
+        if key == "team_v020":  # its released threshold
+            entry["at_val_threshold"] = M.evaluate(s, live, sp, pad_threshold("team"))
         res["models"][key] = entry
     return res
 
@@ -121,13 +151,14 @@ def roc_figure(cfg, work, path):
         pos, neg = np.sort(s[yte == 1]), np.sort(s[yte == 0])
         apcer = (len(neg) - np.searchsorted(neg, t, "left")) / len(neg)
         bpcer = np.searchsorted(pos, t, "left") / len(pos)
-        label = {"team": "Team model", "pretrained": "MiniFASNetV2 pre-trained", "lbp_svm": "LBP + SVM"}[key]
+        label = {"team": f"Team model v{cfg['version']}", "pretrained": "MiniFASNetV2 pre-trained",
+                 "lbp_svm": "LBP + SVM"}[key]
         ax.plot(apcer, 1 - bpcer, style, label=label)
     ax.set_xscale("log")
     ax.set_xlim(1e-3, 1)
     ax.set_xlabel("APCER (attacks accepted)")
     ax.set_ylabel("1 − BPCER (bona fide accepted)")
-    ax.set_title("CelebA-Spoof intra-test, face crops")
+    ax.set_title("CelebA-Spoof intra-test, " + ("photos through the Pi's crop" if photos(cfg) else "face crops"))
     ax.grid(alpha=0.3)
     ax.legend(fontsize=7, loc="lower right")
     fig.tight_layout()
@@ -145,13 +176,21 @@ def markdown(cfg, res):
     for s in ("train", "val", "test"):
         d = counts[s]
         L.append(f"| {s} | {d['images']:,} | {d['subjects']:,} | {d['live']:,} | {d['spoof']:,} |")
-    L += ["", "Validation subjects are taken from the official train split (no person is in two splits); test is the "
-          "official intra-test split. Attack types in this copy: photo, poster, A4 print, PC / pad / phone screen "
-          "(no masks).", "", "## Face crops (CelebA-Spoof intra-test)", "",
+    src = ("Whole photos, each cropped by the Pi's own YuNet and box mapping at "
+           f"{cfg['data']['crop_scale']}× (src/training/photos.py); photos without a face are left out. "
+           if photos(cfg) else "The dataset's own face crops at 1.5×. ")
+    L += ["", src + "Validation subjects are taken from the official train split (no person is in two splits); test "
+          "is the official intra-test split. Attack types in this copy: photo, poster, A4 print, PC / pad / phone "
+          "screen (no masks).", "",
+          "## " + ("Test photos through the Pi's crop" if photos(cfg) else "Face crops") + " (CelebA-Spoof intra-test)", "",
           "| Model | AUC | EER | Threshold | APCER (all) | Worst APCER | BPCER | ACER |", "|---|---|---|---|---|---|---|---|"]
     for k, r in c.items():
-        L.append(f"| {NAMES[k]} | {r['auc']:.4f} | {pct(r['eer']['eer'])} | {r['threshold']:.3f} | "
+        L.append(f"| {NAMES[k]} | {r['auc']:.4f} | {pct(r['eer']['eer'])} | {r['threshold']:.3f} (validation) | "
                  f"{ci(r['apcer_all'])} | {pct(r['apcer_worst'])} | {ci(r['bpcer'])} | {pct(r['acer'])} |")
+        if "at_0.50" in r:
+            e = r["at_0.50"]
+            L.append(f"| {NAMES[k]} | | | 0.500 (Pi today) | {ci(e['apcer_all'])} | {pct(e['apcer_worst'])} | "
+                     f"{ci(e['bpcer'])} | {pct(e['acer'])} |")
     species = sorted({s for r in c.values() for s in r["apcer_per_species"]})
     L += ["", "APCER per attack type (PAI species):", "", "| Attack type | " + " | ".join(NAMES[k].split(" (")[0]
           for k in c) + " |", "|---" * (len(c) + 1) + "|"]
@@ -206,6 +245,7 @@ def main(argv=None):
     ap.add_argument("--run", default="local")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
+    set_names(cfg)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     tr_file = Path(args.work) / "model" / "training.json"
