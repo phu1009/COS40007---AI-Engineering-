@@ -129,6 +129,8 @@ def build(cfg, work, labels, local_dir=None, workers=0):
         for c in ("subject",):
             meta[c] = meta[c].fillna("")
         meta = meta.fillna(-1)
+        flags = [c for c in meta.columns if c not in ("path", "split", "subject", "spoof_type", "illumination", "environment")]
+        meta[flags] = meta[flags].astype(np.int8)  # live + face attributes: 0 / 1 / -1, not 1.0 after the join's NaN
         counts[f"{split}_photos"] = {"photos": seen, "faces": len(names), "no_face": seen - len(names),
                                      "labels_joined": int(joined.sum())}
         if split == "train":  # only photos whose subject is known can be split by person
